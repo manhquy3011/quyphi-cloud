@@ -2378,6 +2378,13 @@ const DEFAULT_SETTINGS = {electricRate:4000, waterRate:35000, waterPerPerson:150
 const $ = id => document.getElementById(id);
 const money = n => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n)||0)) + ' đ';
 const num = v => v === '' || v === null || v === undefined ? NaN : Number(v);
+// Missing water is distinct from an actual reading of zero.
+const optionalMeterNumber=v=>v==null||v===''?null:Number(v);
+const validMeterNumber=v=>Number.isFinite(v)&&v>=0&&v<=1e10;
+function waterReadingValid(oldW,newW,required=false,segments=false){
+  return (oldW===null||validMeterNumber(oldW))&&(newW===null?!required:validMeterNumber(newW)&&validMeterNumber(oldW)&&(segments||newW>=oldW));
+}
+const optionalPersonWater=b=>b.waterMode==='person'&&b.waterPriorAccounting==='current-base-prior-excess'&&b.waterPrior?.mode!=='meter'&&!hasMeterSegments(b,'water');
 // Chỉ đổi đơn vị tại ô nhập: 1 = 1.000 đồng. Supabase / JSON luôn lưu bằng đồng.
 // Hỗ trợ số lẻ: 35.5 = 35.500 đ; -315 = giảm 315.000 đ.
 const nghinToDong = v => v === '' || v === null || v === undefined ? NaN :
@@ -2482,7 +2489,7 @@ const hasMeterSegments=(b,type)=>meterSegmentsOf(b,type).length>0;
 const meterUnits=type=>type==='electric'?'kWh':'m³';
 const segmentVolume=s=>Number(s.new)-Number(s.old);
 const totalMeterVolume=(b,type)=>hasMeterSegments(b,type)?meterSegmentsOf(b,type).reduce((a,s)=>a+segmentVolume(s),0):
-  (type==='electric'?Number(b.newE)-Number(b.oldE):Number(b.newW)-Number(b.oldW));
+  (type==='electric'?Number(b.newE)-Number(b.oldE):b.newW==null||b.oldW==null?0:Number(b.newW)-Number(b.oldW));
 const lastSegment=(b,type)=>meterSegmentsOf(b,type).slice(-1)[0]||null;
 function normalizeMeterSegments(raw,type,month){
   if(raw==null)return [];
@@ -2799,10 +2806,10 @@ function validateData(input){
     const children=countInt(b.children??0,'Trẻ em hóa đơn');
     const occupants=adults+children;
     if(occupants<1) throw Error('Số người hóa đơn không hợp lệ.');
-    const oldW=b.oldW===null?null:Number(b.oldW),newW=b.newW===null?null:Number(b.newW);
+    const oldW=optionalMeterNumber(b.oldW),newW=optionalMeterNumber(b.newW);
     const waterAllowance=moneyInt(b.waterAllowance??0,'Định mức nước hóa đơn');
     const trackWater=waterMode==='meter'||(waterMode==='person'&&waterAllowance>0)||waterSegments.length>0||b.waterBillingPrior===true;
-    if(trackWater && (!Number.isFinite(oldW)||!Number.isFinite(newW)||(!waterSegments.length&&newW<oldW)||oldW<0)) throw Error('Chỉ số nước không hợp lệ.');
+    if(trackWater&&!waterReadingValid(oldW,newW,!optionalPersonWater(b),waterSegments.length>0))throw Error('Chỉ số nước không hợp lệ.');
     const waterExcessRate=moneyInt(b.waterExcessRate??b.waterRate,'Giá nước vượt hóa đơn');
     const waterBillingPrior=b.waterBillingPrior===true;
     let waterPrior=null;
@@ -2813,7 +2820,7 @@ function validateData(input){
       const rate=moneyInt(p.rate,'Đơn giá nước kỳ trước'),excessRate=moneyInt(p.excessRate,'Giá nước vượt kỳ trước');
       if(!Number.isInteger(people)||people<0||people>60||!Number.isInteger(allowance)||allowance<0||allowance>10000||
         (used!==null&&(!Number.isFinite(used)||used<0||used>1000000))||
-        (!included&&(p.mode==='meter'?(used===null):(allowance>0&&used===null))))
+        (!included&&(p.mode==='meter'?(used===null):(allowance>0&&used===null&&!optionalPersonWater(b)))))
         throw Error('Số người, định mức hoặc số khối kỳ trước không hợp lệ.');
       waterPrior={period:p.period,mode:p.mode,people,peopleSource:['manual','residents','bill','missing'].includes(p.peopleSource)?p.peopleSource:'',used,allowance,rate,excessRate,included,sourceBillId:String(p.sourceBillId||'').slice(0,100)};
     }
@@ -2950,9 +2957,9 @@ function validateData(input){
     const room=rooms.find(r=>r.id===x?.roomId);
     if(!room||!room.tenancies.some(t=>t.id===x.tenancyId)||!validMonth(x.month))
       throw Error('Phiếu chốt công tơ không tìm thấy đúng phòng hoặc đợt thuê.');
-    const n=key=>x[key]===null||x[key]===''?NaN:Number(x[key]);
+    const n=key=>optionalMeterNumber(x[key]);
     const oldE=n('oldE'),newE=n('newE'),oldW=n('oldW'),newW=n('newW');
-    if(![oldE,newE,oldW,newW].every(v=>Number.isFinite(v)&&v>=0&&v<=1e10)||newE<oldE||newW<oldW)
+    if(![oldE,newE].every(validMeterNumber)||newE<oldE||!waterReadingValid(oldW,newW))
       throw Error('Chỉ số điện nước trong sổ chốt không hợp lệ.');
     return {id:String(x.id||id()).slice(0,100),roomId:room.id,tenancyId:String(x.tenancyId),
       roomName:String(x.roomName||room.name).slice(0,80),month:x.month,oldE,newE,oldW,newW,
@@ -3019,7 +3026,7 @@ function meterSource(r,t,month){
   const records=(state.meterReadings||[]).filter(x=>x.roomId===r.id&&x.tenancyId===t.id&&x.month<month);
   const bills=state.bills.filter(x=>x.roomId===r.id&&x.tenancyId===t.id&&x.month<month);
   const lastE=[...records.map(x=>({month:x.month,value:x.newE})),...bills.filter(x=>!hasMeterSegments(x,'electric')&&Number.isFinite(x.newE)).map(x=>({month:x.month,value:x.newE}))].sort((a,b)=>b.month.localeCompare(a.month))[0];
-  const lastW=[...records.map(x=>({month:x.month,value:x.newW})),...bills.filter(x=>!hasMeterSegments(x,'water')&&Number.isFinite(x.newW)).map(x=>({month:x.month,value:x.newW}))].sort((a,b)=>b.month.localeCompare(a.month))[0];
+  const lastW=[...records.filter(x=>Number.isFinite(x.newW)).map(x=>({month:x.month,value:x.newW})),...bills.filter(x=>!hasMeterSegments(x,'water')&&Number.isFinite(x.newW)).map(x=>({month:x.month,value:x.newW}))].sort((a,b)=>b.month.localeCompare(a.month))[0];
   return {oldE:lastE?lastE.value:(t.openingE??r.baseE??null), oldW:lastW?lastW.value:(t.openingW??r.baseW??null),
     electricFrom:lastE?.month||'',waterFrom:lastW?.month||''};
 }
@@ -3038,7 +3045,7 @@ function meterDataForRoom(r,t,month){
   const exactBill=state.bills.find(b=>b.roomId===r.id&&b.tenancyId===t.id&&b.month===month);
   return {saved,previous,exactBill,oldE:saved?.oldE??exactBill?.oldE??previous.oldE,
     newE:saved?.newE??exactBill?.newE??null,oldW:saved?.oldW??exactBill?.oldW??previous.oldW,
-    newW:saved?.newW??exactBill?.newW??null};
+    newW:saved?saved.newW:exactBill?.newW??null};
 }
 function setReadingsView(view){
   readingsActiveView=['meter','bills','history','compare'].includes(view)?view:'meter';
@@ -3049,7 +3056,9 @@ function setReadingsView(view){
   }
 }
 function meterValue(input){
-  if(!input||input.value.trim()==='')return null;
+  if(!input)return null;
+  if(input.validity?.badInput)return NaN;
+  if(input.value.trim()==='')return null;
   const n=Number(input.value);
   return Number.isFinite(n)&&n>=0&&n<=1e10?n:NaN;
 }
@@ -3058,9 +3067,9 @@ function meterRowInputs(row){
   return result;
 }
 function meterReadingError(values){
-  if(Object.values(values).some(x=>x===null||!Number.isFinite(x)))return 'Nhập đủ 4 chỉ số điện và nước (không âm).';
+  if(![values.oldE,values.newE].every(validMeterNumber))return 'Nhập đủ số điện cũ và mới (không âm). Số nước có thể để trống.';
+  if(!waterReadingValid(values.oldW,values.newW))return 'Chỉ số nước không hợp lệ. Nếu ghi số nước mới, cần có số nước cũ hợp lệ và số mới không nhỏ hơn số cũ.';
   if(values.newE<values.oldE)return 'Số điện mới nhỏ hơn số điện cũ. Nếu thay công tơ, hãy dùng nhật ký thay công tơ trong hóa đơn.';
-  if(values.newW<values.oldW)return 'Số nước mới nhỏ hơn số nước cũ. Nếu thay công tơ, hãy dùng nhật ký thay công tơ trong hóa đơn.';
   return '';
 }
 function renderMeterEntry(){
@@ -3076,14 +3085,14 @@ function renderMeterEntry(){
     const val=k=>data[k]===null||data[k]===undefined||!Number.isFinite(Number(data[k]))?'':String(data[k]);
     const field=(key,lab,readonly)=>`<label class="meter-quick-field"><span>${lab}</span><input data-reading-field="${key}" type="number" inputmode="decimal" min="0" max="10000000000" step="any" value="${val(key)}" ${disabled} ${readonly&&!blocked?'readonly':''} aria-label="${lab} phòng ${displayName}"></label>`;
     const oldLockedE=data.saved||data.previous.oldE!==null;
-    const oldLockedW=data.saved||data.previous.oldW!==null;
+    const oldLockedW=data.saved?.oldW!=null||data.previous.oldW!==null;
     const meterWarning=(data.exactBill&&(hasMeterSegments(data.exactBill,'electric')||hasMeterSegments(data.exactBill,'water')))?'<p class="small muted">Hóa đơn có nhật ký thay công tơ; xem chi tiết trong hóa đơn.</p>':'';
     return `<article class="item meter-quick-card" data-meter-room="${safe(r.id)}" data-meter-tenancy="${safe(t.id)}">
       <div class="item-head"><div><h4>Phòng ${displayName}</h4><div class="small muted">${safe(r.tenant||'Chưa ghi người đại diện')} · Chốt đầu ${monthText(selectedMonth)}</div></div>
-      <span class="occupancy-badge ${blocked?'pending':data.saved?'occupied':'vacant'}">${blocked?'KHÓA CHỈ SỐ':data.saved?'✓ ĐÃ GHI':'CHƯA GHI'}</span></div>
+      <span class="occupancy-badge ${blocked?'pending':data.saved?'occupied':'vacant'}">${blocked?'KHÓA CHỈ SỐ':data.saved?(data.saved.newW===null?'✓ ĐÃ GHI ĐIỆN':'✓ ĐÃ GHI'):'CHƯA GHI'}</span></div>
       <div class="meter-quick-grid"><div class="meter-quick-category"><b>⚡ Điện (kWh)</b><div class="meter-quick-pair">${field('oldE','Số cũ',oldLockedE)}${field('newE','Số mới',false)}</div><div class="meter-quick-volume" data-meter-volume="electric">Tiêu thụ: —</div></div>
-      <div class="meter-quick-category"><b>💧 Nước (m³)</b><div class="meter-quick-pair">${field('oldW','Số cũ',oldLockedW)}${field('newW','Số mới',false)}</div><div class="meter-quick-volume" data-meter-volume="water">Tiêu thụ: —</div></div></div>
-      <div class="meter-quick-bottom"><div class="small muted">${blocked?safe(reason):data.saved?'Đã lưu. Có thể sửa trước khi lập hóa đơn hoặc chốt kỳ sau.':data.previous.electricFrom||data.previous.waterFrom?'Số cũ tự lấy từ lần chốt/hóa đơn trước.':'Lần đầu: nhập chỉ số cũ tại thời điểm bàn giao (nếu chưa có).'}</div>${blocked?'':`<button class="btn secondary" type="button" data-action="meter-save-one" data-id="${safe(r.id)}">💾 Lưu phòng</button>`}</div>${meterWarning}</article>`;
+      <div class="meter-quick-category"><b>💧 Nước (m³)</b><div class="meter-quick-pair">${field('oldW','Số cũ',oldLockedW)}${field('newW','Số mới (không bắt buộc)',false)}</div><div class="meter-quick-volume" data-meter-volume="water">Tiêu thụ: —</div></div></div>
+      <div class="meter-quick-bottom"><div class="small muted">${blocked?safe(reason):data.saved?'Đã lưu. Có thể sửa trước khi lập hóa đơn hoặc chốt kỳ sau.':data.previous.electricFrom||data.previous.waterFrom?'Số cũ tự lấy từ lần chốt/hóa đơn trước.':'Lần đầu: nhập chỉ số cũ tại thời điểm bàn giao (nếu chưa có).'}</div>${blocked?'':`<button class="btn secondary" type="button" data-action="meter-save-one" data-id="${safe(r.id)}">💾 Lưu phòng</button>`}</div>${meterWarning}${waterReadingGap(r.id,t.id,selectedMonth)?'<p class="small muted">⚠️ Có kỳ chưa ghi nước; nếu nhập số mới, chênh lệch có thể gồm nhiều tháng.</p>':''}</article>`;
   }).join(''):empty('Chưa có phòng trọ. Vào Phòng trọ để tạo phòng.');
   $('meterEntryStatus').textContent=`${rooms.length} phòng · ${ready} phòng đã ghi riêng · ${locked} phòng khóa hoặc đã có hóa đơn. Chỉ số mới được lưu theo kỳ ${monthText(selectedMonth)}.`;
   $('meterEntryList').querySelectorAll('[data-meter-room]').forEach(updateMeterRowVolume);
@@ -3093,7 +3102,7 @@ function updateMeterRowVolume(row){
   for(const [kind,oldK,newK,unit] of [['electric','oldE','newE','kWh'],['water','oldW','newW','m³']]){
     const el=row.querySelector('[data-meter-volume="'+kind+'"]');
     const amt=v[oldK]===null||v[newK]===null||!Number.isFinite(v[oldK])||!Number.isFinite(v[newK])?null:v[newK]-v[oldK];
-    el.textContent='Tiêu thụ: '+(amt===null?'—':amt<0?'⚠️ Chỉ số giảm':Number(amt.toFixed(3))+' '+unit);
+    el.textContent='Tiêu thụ: '+(amt===null?(kind==='water'&&v[newK]===null?'Chưa ghi nước':'—'):amt<0?'⚠️ Chỉ số giảm':Number(amt.toFixed(3))+' '+unit);
     el.classList.toggle('bad',amt!==null&&amt<0);
   }
   let warning=row.querySelector('.qp-meter-alert');
@@ -3102,7 +3111,7 @@ function updateMeterRowVolume(row){
   const alerts=qpMeterAlerts(row.dataset.meterRoom,row.dataset.meterTenancy,selectedMonth,v2);
   warning.textContent=alerts.length?'⚠️ '+alerts.join(' '):'';
 }
-function changedMeterInputs(saved,values){return !saved||['oldE','newE','oldW','newW'].some(k=>Number(saved[k])!==values[k]);}
+function changedMeterInputs(saved,values){return !saved||['oldE','newE','oldW','newW'].some(k=>saved[k]!==values[k]);}
 function persistMeterRows(rows){
   const updates=[];
   for(const row of rows){
@@ -3459,7 +3468,7 @@ function qpSearchData(){
     }
   }
   for(const b of state.bills)results.push({type:'bill',title:'Hóa đơn phòng '+b.roomName,subtitle:'Kỳ '+b.month+' · '+money(calc(b).total),lookup:[b.roomName,b.tenant,b.month,b.id],nav:'dashboard',billId:b.id,month:b.month});
-  for(const r of state.meterReadings)results.push({type:'meter',title:'Ghi số phòng '+r.roomName,subtitle:'Kỳ '+r.month+' · Điện '+(r.newE-r.oldE)+' · Nước '+(r.newW-r.oldW),lookup:[r.roomName,r.month],nav:'readings',month:r.month});
+  for(const r of state.meterReadings)results.push({type:'meter',title:'Ghi số phòng '+r.roomName,subtitle:'Kỳ '+r.month+' · Điện '+(r.newE-r.oldE)+' · Nước '+(r.newW===null?'chưa ghi':r.newW-r.oldW),lookup:[r.roomName,r.month],nav:'readings',month:r.month});
   for(const x of state.expenses)results.push({type:'expense',title:x.name,subtitle:'Chi '+money(x.amount)+' · '+x.month,lookup:[x.name,x.month],nav:'finance',month:x.month});
   for(const x of state.flexEntries){
     const r=state.flexRooms.find(v=>v.id===x.roomId);
@@ -3654,7 +3663,7 @@ function renderInvoiceReadings(){
     const previousBills=state.bills.filter(x=>x.roomId===r.id&&x.month===selectedMonth&&(!b||x.id!==b.id));
     const oldLinks=previousBills.map(x=>`<div class="detail small">Đợt thuê cũ · ${safe(x.tenant||'Không rõ tên')} · ${money(calc(x).total)} <button class="btn secondary" data-action="invoice" data-id="${safe(x.id)}">Xem hóa đơn</button> ${!billIsEditLocked(x)?`<button class="btn secondary" data-action="edit-bill-money" data-id="${safe(x.id)}">✏ Sửa tiền/phí</button>`:''} ${dashboardPaymentButton(x)}</div>`).join('');
     return `<article class="item"><div class="item-head"><div><div class="item-title">Phòng ${safe(r.name)}</div><div class="detail">${t?safe(r.tenant||'(Chờ cập nhật tên)'):'Phòng trống'} · Tiền thuê: ${money(r.rent)}</div></div><span class="occupancy-badge ${roomOccupancy(r)}">${roomOccupancy(r)==='vacant'?'PHÒNG TRỐNG':roomOccupancy(r)==='pending'?'CHỜ CHỐT THUÊ':'CÓ KHÁCH'}</span></div>
-      ${b?`<div class="detail">Điện: ${hasMeterSegments(b,'electric')?meterSegmentsOf(b,'electric').length+' giai đoạn · '+Number(totalMeterVolume(b,'electric').toFixed(3))+' kWh':b.oldE+' → '+b.newE+' kWh'} ${b.waterMode==='meter'||b.waterAllowance>0||hasMeterSegments(b,'water')?`· Nước: ${hasMeterSegments(b,'water')?meterSegmentsOf(b,'water').length+' giai đoạn · '+Number(totalMeterVolume(b,'water').toFixed(3))+' m³':b.oldW+' → '+b.newW+' m³'}`:'· Nước theo người'}</div><div class="price">${money(v.total)}</div>`:''}
+      ${b?`<div class="detail">Điện: ${hasMeterSegments(b,'electric')?meterSegmentsOf(b,'electric').length+' giai đoạn · '+Number(totalMeterVolume(b,'electric').toFixed(3))+' kWh':b.oldE+' → '+b.newE+' kWh'} ${b.waterMode==='meter'||b.waterAllowance>0||hasMeterSegments(b,'water')?`· Nước: ${hasMeterSegments(b,'water')?meterSegmentsOf(b,'water').length+' giai đoạn · '+Number(totalMeterVolume(b,'water').toFixed(3))+' m³':b.newW===null?'chưa ghi':b.oldW+' → '+b.newW+' m³'}`:'· Nước theo người'}</div><div class="price">${money(v.total)}</div>`:''}
       <div class="actions">${canBill?b?.settledBy||state.settlements.some(x=>x.tenancyId===t?.id)?'<span class="muted small">Đợt thuê đã quyết toán: chỉ xem lịch sử.</span>':b&&billIsEditLocked(b)?'':b&&earliestAfter(r.id,selectedMonth,b.tenancyId)?`<button class="btn" data-action="edit-bill-money" data-id="${safe(b.id)}">✏ Sửa tiền/phí</button>`:`<button class="btn" data-action="bill" data-id="${safe(r.id)}">${b?'Sửa hóa đơn':'✏ Nhập chỉ số'}</button>`:'<span class="muted small">Không có đợt thuê đang hoạt động trong tháng được chọn.</span>'}${b?`<button class="btn secondary" data-action="invoice" data-id="${safe(b.id)}">Xem / In</button>${dashboardPaymentButton(b)}<button class="btn danger" data-action="delete-bill" data-id="${safe(b.id)}">Xóa hóa đơn</button>`:''}</div>
       ${oldLinks?`<hr class="divider"><b>Hóa đơn các đợt thuê khác trong cùng tháng</b>${oldLinks}`:''}</article>`;
   }).join(''):empty('Chưa có phòng. Hãy vào mục “Phòng trọ” để thêm phòng.');
@@ -4148,12 +4157,14 @@ function settlementDraft(room,endedAt,endE,endW,additional=0){
   if(!Number.isFinite(startE)||!Number.isFinite(startW))throw Error('Thiếu số điện/nước đầu kỳ. Hãy nhập chỉ số ban đầu trước khi quyết toán.');
   if(endE<startE||endW<startW)throw Error('Số bàn giao cuối nhỏ hơn số trên hóa đơn cuối/đầu kỳ. Nếu thay công tơ, hãy ghi rõ việc thay công tơ ở đợt thuê tiếp theo; không dùng số mới để chốt khách cũ.');
   const electricCharge=Math.round((endE-startE)*t.electricRate);
-  let waterCharge=0;
+  let waterCharge=0,waterNeedsReview=false;
   const lastUsesCorrectRule=latest?.waterPriorAccounting==='current-base-prior-excess';
   if(lastUsesCorrectRule){
     const lastWaterMode=latest.waterMode;
     const consumedSinceReading=Math.max(0,endW-startW);
-    if(lastWaterMode==='meter')waterCharge=Math.round(consumedSinceReading*latest.waterRate);
+    waterNeedsReview=lastWaterMode==='person'&&latest.newW===null&&consumedSinceReading>0;
+    if(waterNeedsReview)waterCharge=0;
+    else if(lastWaterMode==='meter')waterCharge=Math.round(consumedSinceReading*latest.waterRate);
     else waterCharge=Math.round(Math.max(0,consumedSinceReading-(latest.waterAllowance||0))*latest.waterExcessRate);
   }else if(t.waterMode==='meter')waterCharge=Math.round((endW-startW)*t.waterRate);
   else if(t.waterAllowance>0){
@@ -4173,7 +4184,7 @@ function settlementDraft(room,endedAt,endE,endW,additional=0){
           (latest.waterAllowance>0?latest.waterExcessRate:0)) :0;
   const unpaid=bills.filter(b=>billDueAmount(b)>0&&!b.settledBy);
   const unpaidBills=unpaid.reduce((sum,b)=>sum+billDueAmount(b),0);
-  return {room,t,bills,unpaid,startE,startW,endE,endW,electricCharge,waterCharge,deferredWater,additional,unpaidBills,
+  return {room,t,bills,unpaid,startE,startW,endE,endW,electricCharge,waterCharge,waterNeedsReview,deferredWater,additional,unpaidBills,
     totalDue:unpaidBills+electricCharge+waterCharge+deferredWater+additional,depositBefore:t.depositBalance};
 }
 function closingSnapshot(){
@@ -4195,6 +4206,7 @@ function updateClosingPreview(autoOffset=false){
     <div class="line"><span>Công nợ hóa đơn chưa thu (${draft.unpaid.length} hóa đơn)</span><b>${money(unpaidBills)}</b></div>
     <div class="line"><span>Điện chốt thêm: ${startE} → ${endE} kWh × ${money(t.electricRate)}</span><b>${money(electricCharge)}</b></div>
     <div class="line"><span>Nước chốt thêm: ${startW} → ${endW} m³ ${t.waterMode==='meter'?'× '+money(t.waterRate):'(chỉ tính phần vượt định mức)'}</span><b>${money(waterCharge)}</b></div>
+    ${draft.waterNeedsReview?'<div class="small">⚠️ Có kỳ chưa ghi nước: chưa tự tính phụ thu. Hãy đối chiếu thực tế và nhập khoản cần thu vào Khoản phát sinh khác, nếu có.</div>':''}
     ${draft.deferredWater>0?`<div class="line"><span>Nước kỳ cuối đang theo dõi, chưa thu trên hóa đơn (chốt khi trả phòng)</span><b>${money(draft.deferredWater)}</b></div>`:''}
     <div class="line"><span>Khoản phát sinh khác</span><b>${money(draft.additional)}</b></div>
     <div class="line"><strong>TỔNG CẦN QUYẾT TOÁN</strong><strong>${money(totalDue)}</strong></div>`;
@@ -4230,6 +4242,7 @@ $('closeTenancyForm').addEventListener('submit',e=>{
   if(!Number.isSafeInteger(offset)||offset<0||offset>maxOffset||!Number.isSafeInteger(cash)||cash<0||cash+offset!==d.totalDue){
     alert('Phải cân đối: TIỀN CỌC KHẤU TRỪ + TIỀN KHÁCH TRẢ THÊM = TỔNG CẦN QUYẾT TOÁN.');return;
   }
+  if(d.waterNeedsReview&&!confirm('Có kỳ chưa ghi nước. Bạn đã đối chiếu phần nước thực tế và nhập khoản phụ thu (nếu có) vào khoản phát sinh khác?'))return;
   if(d.additional>0&&!otherNote){alert('Vui lòng ghi rõ nội dung khoản phát sinh.');return;}
   if(!$('closingRefundConfirmed').checked||!$('closingConfirmed').checked){alert('Chưa xác nhận đã trả đủ cọc, nhận đủ tiền và kiểm tra bàn giao.');return;}
   if(!confirm(`Xác nhận kết thúc đợt thuê ${t.tenant||''} – phòng ${r.name}?\nCông nợ ${money(d.totalDue)}, trừ cọc ${money(offset)}, khách trả thêm ${money(cash)}, hoàn cọc ${money(d.depositBefore-offset)}.\nThao tác quyết toán được lưu lịch sử và không sửa trực tiếp được.`))return;
@@ -4332,7 +4345,12 @@ function correctTenancyEnd(roomId,tid){
   if(!save()){state=before;return;}
   showTenancyHistory(roomId);render();toast('Đã sửa ngày khách thực tế trả phòng. Ngày giao tiền và số tiền quyết toán vẫn giữ nguyên.');
 }
-const latestMeterBefore=(roomId,month,tid=getRoom(roomId)?.activeTenancyId)=>state.bills.filter(b=>b.roomId===roomId&&b.tenancyId===tid&&b.month<month&&Number.isFinite(b.newW)&&Number.isFinite(b.oldW)).sort((a,b)=>b.month.localeCompare(a.month))[0];
+const latestMeterBefore=(roomId,month,tid=getRoom(roomId)?.activeTenancyId)=>[...state.bills,...(state.meterReadings||[])].filter(b=>b.roomId===roomId&&b.tenancyId===tid&&b.month<month&&Number.isFinite(b.newW)&&Number.isFinite(b.oldW)).sort((a,b)=>b.month.localeCompare(a.month))[0];
+// Do not charge one month's excess quota against readings spanning a skipped period.
+function waterReadingGap(roomId,tenancyId,month){
+  const last=latestMeterBefore(roomId,month,tenancyId);
+  return [...(state.meterReadings||[]),...state.bills].some(x=>x.roomId===roomId&&x.tenancyId===tenancyId&&x.month<month&&(!last||x.month>last.month)&&x.newW===null);
+}
 // Số người/định mức kỳ trước lấy từ snapshot hóa đơn tháng trước, không dùng tháng hiện tại.
 // Tính định mức từ số người của THÁNG SỬ DỤNG. Không nhân 7 theo đầu người:
 // 1 người = 7 m³, 2 người = 13 m³. Với số người khác phải có định mức cấu hình.
@@ -4447,7 +4465,7 @@ function toggleMeterSegments(type,on){
   }else{
     const track=$('billWaterPriorEnabled').checked||$('billWaterMode').value==='meter'||Number($('billWaterAllowance').value)>0;
     $('waterMeterFields').style.display=on?'none':track?'grid':'none';
-    $('oldW').required=track&&!on;$('newW').required=track&&!on;
+    $('oldW').required=track&&!on&&!billOptionalWaterUI();$('newW').required=track&&!on&&!billOptionalWaterUI();
   }
   $(type==='electric'?'toggleElectricSegments':'toggleWaterSegments').textContent=on?'↩ Đang nhập nhiều giai đoạn '+meterLabel(type):'🔄 Thay/lắp lại công tơ '+meterLabel(type)+' trong tháng';
   if(on && !meterRows(type).children.length){
@@ -4515,6 +4533,9 @@ function updatePriorWaterUI(){
   }
 }
 
+function billOptionalWaterUI(){
+  return $('billWaterMode').value==='person'&&(!state.bills.some(b=>b.id===pendingBill?.id)||pendingBill?.waterPriorAccounting==='current-base-prior-excess')&&pendingBill?.waterPrior?.mode!=='meter';
+}
 function billWaterModeUI(){
   const mode=$('billWaterMode').value,person=mode==='person';
   $('waterPeriodPeopleRow').hidden=!(person&&pendingBill?.waterPriorAccounting==='current-base-prior-excess');
@@ -4533,7 +4554,9 @@ function billWaterModeUI(){
   const lag=person&&(fresh||pendingBill?.waterPriorAccounting==='current-base-prior-excess');
   const track=lag||!person||allowance>0;
   $('waterMeterFields').style.display=segmentModes.water?'none':track?'grid':'none';
-  $('oldW').required=track&&!segmentModes.water;$('newW').required=track&&!segmentModes.water;
+  $('oldW').required=track&&!segmentModes.water&&!billOptionalWaterUI();$('newW').required=track&&!segmentModes.water&&!billOptionalWaterUI();
+  document.querySelector('label[for=oldW]').textContent='Số nước cũ (m³)'+(billOptionalWaterUI()?'':' *');
+  document.querySelector('label[for=newW]').textContent='Số nước mới (m³)'+(billOptionalWaterUI()?' (có thể để trống)':' *');
   $('billWaterModeLabel').textContent=lag?'Cách tính nước cơ bản THÁNG NÀY':'Cách tính nước áp dụng cho hóa đơn tháng này';
   $('billWaterAllowanceLabel').textContent=lag?'Định mức THÁNG NÀY (sẽ xét khi chốt đầu THÁNG SAU)':'Định mức tháng này (m³/phòng, 0 = không giới hạn)';
   $('billWaterPerPersonLabel').textContent=lag?'Giá nước theo người THÁNG NÀY (thu ngay)':'Giá nước theo người của hóa đơn tháng này';
@@ -4594,7 +4617,7 @@ function openBill(roomId){
   const electricityNote=previous?`Số điện cũ lấy từ tháng ${monthText(previous.month)}.`:'Chưa có hóa đơn trước: dùng chỉ số điện ban đầu (nếu đã nhập).';
   const trackWater=pendingBill.waterBillingPrior||pendingBill.waterMode==='meter'||(pendingBill.waterMode==='person'&&pendingBill.waterAllowance>0);
   const waterNote=trackWater?(meterPrevious?`Số nước cũ lấy từ lần chốt trước. Số mới chốt đầu ${monthText(selectedMonth)}; chênh lệch là nước đã dùng trong ${monthText(previousMonthKey(selectedMonth))}.`:'Đầu kỳ cần nhập chỉ số nước cũ; số mới là chỉ số chốt đầu tháng này.'):'Nước tính theo số người, không cần nhập chỉ số nước.';
-  $('previousNote').textContent=`${electricityNote} ${waterNote}${meterRecord(roomId,tenancy.id,selectedMonth)?' Các chỉ số đã được chốt tại Ghi số điện & nước; muốn sửa hãy quay lại trước khi lập hóa đơn.':''}`;
+  $('previousNote').textContent=`${electricityNote} ${waterNote}${meterRecord(roomId,tenancy.id,selectedMonth)?' Các chỉ số đã được chốt tại Ghi số điện & nước; muốn sửa hãy quay lại trước khi lập hóa đơn.':''}${waterReadingGap(roomId,tenancy.id,selectedMonth)?' Nước: có kỳ chưa ghi; chênh lệch có thể gồm nhiều tháng, không tự tính phụ thu theo một tháng.':''}`;
   $('oldE').value=pendingBill.oldE??'';$('newE').value=pendingBill.newE??'';
   $('oldW').value=pendingBill.oldW??'';$('newW').value=pendingBill.newW??'';
   $('oldE').readOnly=!!previous||!!meterRecord(roomId,tenancy.id,selectedMonth);$('oldW').readOnly=!!meterPrevious||!!meterRecord(roomId,tenancy.id,selectedMonth);
@@ -4718,19 +4741,21 @@ function getFormBill(){
     (isFreshBill||pendingBill.waterPriorAccounting==='current-base-prior-excess');
   const waterBillingPrior=automaticPerson?true:isFreshBill?false:pendingBill.waterBillingPrior===true;
   const waterPriorAccounting=automaticPerson?'current-base-prior-excess':isFreshBill?'':pendingBill.waterPriorAccounting||'';
-  const derivedUsed=waterSegments.length?waterSegments.reduce((sum,seg)=>sum+(Number(seg.new)-Number(seg.old)),0):
+  const measuredUsed=waterSegments.length?waterSegments.reduce((sum,seg)=>sum+(Number(seg.new)-Number(seg.old)),0):
     ($('oldW').value!==''&&$('newW').value!==''?Number($('newW').value)-Number($('oldW').value):null);
   const room=getRoom(pendingBill.roomId),tenancy=room?.tenancies?.find(t=>t.id===pendingBill.tenancyId);
   // Snapshot kỳ trước được tạo khi mở form. Không tính lại ở mỗi lần gõ,
   // nếu không sẽ làm mất số người mà chủ nhà vừa xác nhận.
   const priorAuto=automaticPerson?copy(pendingBill.waterPrior||waterPriorDraft(room,tenancy,pendingBill.month,latestBefore(room.id,pendingBill.month,pendingBill.tenancyId))):null;
-  const waterPrior=automaticPerson?{...priorAuto,used:derivedUsed}:
+  const skipGap=automaticPerson&&priorAuto?.mode==='person'&&!waterSegments.length&&waterReadingGap(pendingBill.roomId,pendingBill.tenancyId,pendingBill.month);
+  const derivedUsed=historicalMoneyEdit&&automaticPerson?pendingBill.waterPrior.used:skipGap?null:measuredUsed;
+  const waterPrior=automaticPerson?{...priorAuto,people:derivedUsed===null&&priorAuto.people==null?0:priorAuto.people,used:derivedUsed}:
     waterBillingPrior&&pendingBill.waterPrior?copy(pendingBill.waterPrior):null;
   const actualAllowance=automaticPerson?quotaForPeople(occupants,waterAllowance):waterAllowance;
   const trackWater=waterBillingPrior||waterMode==='meter'||(waterMode==='person'&&waterAllowance>0)||waterSegments.length>0;
   return {...pendingBill,oldE:lastE?lastE.old:num($('oldE').value),newE:lastE?lastE.new:num($('newE').value),electricRate:nghinToDong($('billElectricRate').value),electricSegments,
-    oldW:lastW?lastW.old:trackWater?num($('oldW').value):null,
-    newW:lastW?lastW.new:trackWater?num($('newW').value):null,waterSegments,
+    oldW:lastW?lastW.old:trackWater?optionalMeterNumber($('oldW').value):null,
+    newW:lastW?lastW.new:trackWater?optionalMeterNumber($('newW').value):null,waterSegments,
     waterMode,waterAllowance:actualAllowance,waterBillingPrior,waterPrior,waterPriorAccounting,
     waterRate:nghinToDong($('billWaterRate').value),waterPerPerson:nghinToDong($('billWaterPerPerson').value),
     waterExcessRate:nghinToDong($('billExcessWaterRate').value),
@@ -4764,11 +4789,11 @@ function billError(b){
   if(b.waterBillingPrior){
     const p=b.waterPrior;
     if(!p||p.period!==previousMonthKey(b.month)||!['person','meter'].includes(p.mode))return 'Thông tin kỳ nước tháng trước không hợp lệ.';
-    if((p.mode==='person'&&p.people<1)||!Number.isInteger(p.people)||p.people<0||p.people>60||!Number.isSafeInteger(p.allowance)||p.allowance<0||p.allowance>10000||
+    if((p.mode==='person'&&p.people<1&&!(optionalPersonWater(b)&&p.used===null))||!Number.isInteger(p.people)||p.people<0||p.people>60||!Number.isSafeInteger(p.allowance)||p.allowance<0||p.allowance>10000||
       !Number.isSafeInteger(p.rate)||p.rate<0||!Number.isSafeInteger(p.excessRate)||p.excessRate<0)
       return 'Vui lòng nhập đủ số người, định mức và đơn giá THÁNG TRƯỚC.';
     if(p.used!==null&&(!Number.isFinite(p.used)||p.used<0||p.used>1000000))return 'Số khối nước THÁNG TRƯỚC không hợp lệ.';
-    if(!p.included&&((p.mode==='meter'&&p.used===null)||(p.mode==='person'&&p.allowance>0&&p.used===null)))
+    if(!p.included&&((p.mode==='meter'&&p.used===null)||(p.mode==='person'&&p.allowance>0&&p.used===null&&!optionalPersonWater(b))))
       return 'Thiếu thông tin nước THÁNG TRƯỚC. Nhập đúng người và số khối của kỳ trước; không lấy số tháng này.';
   }
   }
@@ -4781,8 +4806,7 @@ function billError(b){
     return 'Vui lòng nhập đầy đủ số điện, tiền phòng,\nngười lớn và trẻ em hợp lệ.';
   if(!segmentModes.electric&&b.newE<b.oldE)return '⚠️ Số điện MỚI không được nhỏ hơn số điện CŨ.';
   if(b.waterBillingPrior||b.waterMode==='meter'||(b.waterMode==='person'&&b.waterAllowance>0)||segmentModes.water){
-    if(![b.oldW,b.newW].every(Number.isFinite)||b.oldW<0||b.newW<0)return 'Vui lòng nhập đầy đủ chỉ số nước hợp lệ.';
-    if(!segmentModes.water&&b.newW<b.oldW)return '⚠️ Số nước MỚI không được nhỏ hơn số nước CŨ.';
+    if(!waterReadingValid(b.oldW,b.newW,!optionalPersonWater(b),segmentModes.water))return 'Vui lòng nhập chỉ số nước hợp lệ. Phòng tính theo m³ cần đủ hai chỉ số; nếu chưa ghi, hãy quay lại Ghi số điện & nước.';
   }
   if(![b.electricRate,b.waterRate,b.waterPerPerson,b.waterExcessRate].every(n=>Number.isSafeInteger(n)&&n>=0))return 'Đơn giá điện/nước phải là số nguyên không âm.';
   return '';
@@ -4798,8 +4822,7 @@ function updateBillPreview(){
       const measure=hasReading?Number(p.used.toFixed(3))+' m³':'chưa nhập đủ chỉ số';
       const extra=hasReading&&v.extraVolume>0?`<strong>Vượt ${Number(v.extraVolume.toFixed(3))} m³</strong> (định mức ${p.allowance} m³), phụ thu <strong>${money(v.excessWater)}</strong>.`:'';
       const countText=p?.people>0?` (${p.people} người)`:' (chưa rõ số người kỳ trước)';
-      const status=!(p?.people>0)?'<strong>CHƯA XÁC ĐỊNH SỐ NGƯỜI KỲ SỬ DỤNG, KHÔNG ĐƯỢC LƯU.</strong>':
-        !hasReading?'Chưa thể đối chiếu phần vượt.':extra||'Không phát sinh phụ thu.';
+      const status=!hasReading?'Chưa đối chiếu được phần vượt; chỉ thu nước cơ bản.':!(p?.people>0)?'<strong>CHƯA XÁC ĐỊNH SỐ NGƯỜI KỲ SỬ DỤNG, KHÔNG ĐƯỢC LƯU.</strong>':extra||'Không phát sinh phụ thu.';
       info.innerHTML=`💧 <strong>Nước ${before}:</strong> ${measure}${countText}. ${status}<br><strong>Nước cơ bản ${current}:</strong> ${b.occupants} người × ${money(b.waterPerPerson)} = ${money(v.basicWater)}. <strong>Tổng nước: ${money(v.water)}.</strong>`;
       info.classList.toggle('error',!!error);
     }else{
@@ -4855,7 +4878,7 @@ $('billForm').addEventListener('submit',e=>{
     const fixedReading=meterRecord(b.roomId,b.tenancyId,b.month);
     if(fixedReading&&!historicalMoneyEdit){
       if(hasMeterSegments(b,'electric')||hasMeterSegments(b,'water')||
-        ['oldE','newE','oldW','newW'].some(k=>Number(b[k])!==Number(fixedReading[k]))){
+        ['oldE','newE','oldW','newW'].some(k=>b[k]!==fixedReading[k])){
         alert('Chỉ số trong hóa đơn khác phiếu chốt điện/nước. Hãy trở lại Ghi số điện & nước để chỉnh trước khi lập hóa đơn. Nếu thay công tơ nhiều lần trong kỳ, cần xử lý phiếu chốt trước.');return;
       }
     }
@@ -4872,7 +4895,7 @@ Chỉ bấm OK khi xác nhận khoản nước đó CHƯA được thu/tính ở
     }
     const previous=latestBefore(b.roomId,b.month,b.tenancyId),meterPrevious=latestMeterBefore(b.roomId,b.month,b.tenancyId);
     if((!b.electricSegments.length&&previous&&b.oldE!==previous.newE) ||
-       (!b.waterSegments.length&&(b.waterMode==='meter'||(b.waterMode==='person'&&b.waterAllowance>0))&&meterPrevious&&b.oldW!==meterPrevious.newW)){
+       (!b.waterSegments.length&&(b.waterMode==='meter'||(b.waterMode==='person'&&b.waterAllowance>0))&&meterPrevious&&b.oldW!==meterPrevious.newW&&!(optionalPersonWater(b)&&b.newW===null&&b.oldW===null))){
       alert('Chỉ số cũ không khớp với hóa đơn trước. Vui lòng mở lại màn hình nhập.');return;
     }
     if(earliestAfter(b.roomId,b.month,b.tenancyId)){
