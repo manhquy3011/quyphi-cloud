@@ -1734,6 +1734,10 @@ body.qp-viewer #roomList [data-person-action]{display:none!important;}
 .qp-flex-vehicle-summary{margin-top:8px;padding-top:8px;border-top:1px solid rgba(43,113,93,.16);line-height:1.6;overflow-wrap:anywhere;}
 .qp-flex-vehicle-summary ol{padding-left:22px;margin:4px 0 0;}
 @media(max-width:560px){.qp-flex-vehicle-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.qp-flex-vehicle-row>.btn{grid-column:1/-1;justify-self:end}.qp-flex-vehicle-heading .btn{min-height:38px}}
+
+.qp-bill-check{display:inline-flex;align-items:center;gap:8px;font-weight:700;margin:3px 10px 3px 0;cursor:pointer;color:#145a4f}
+.qp-bill-check input[type=checkbox]{width:19px;height:19px;flex:none;margin:0;accent-color:#146858}
+body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.qp-viewer .qp-bill-check{display:none!important}
 </style>
 </head>
 <body class="cloud-locked">
@@ -1892,11 +1896,31 @@ body.qp-viewer #roomList [data-person-action]{display:none!important;}
     <div id="meterInvoicePane" hidden>
       <div class="note">Chọn phòng để lập hóa đơn. <b>Chỉ số đã chốt</b> ở mục Ghi số điện &amp; nước sẽ được đưa vào biểu mẫu. Tiền nước theo người và phụ thu vượt định mức vẫn tính theo quy tắc đang dùng; lưu hóa đơn không làm mất lịch sử ghi số.</div>
       <div class="note">Đã có hóa đơn tháng sau? Chỉ hóa đơn <b>chưa thu tiền</b> mới có thể chọn <b>Sửa tiền/phí</b> mà không đổi chỉ số điện nước. Hóa đơn đã thu tiền hoặc đã quyết toán chỉ được xem/in.</div>
+      <div class="panel" id="bulkBillCreatePanel" style="padding:14px;margin:12px 0">
+        <b>🧾 Lập hóa đơn theo phòng</b>
+        <div id="bulkBillSummary" class="small muted" style="margin:7px 0" aria-live="polite"></div>
+        <div class="actions" style="margin:8px 0">
+          <button type="button" class="btn secondary" id="bulkBillSelectAll">Chọn tất cả phòng đủ điều kiện</button>
+          <button type="button" class="btn secondary" id="bulkBillClear">Bỏ chọn</button>
+          <button type="button" class="btn" id="bulkBillCreate">Lập hóa đơn đã chọn (0)</button>
+        </div>
+        <div class="small muted">Chỉ lập mới phòng đã chốt đủ dữ liệu. Phòng thiếu thông tin có thể nhập riêng. Không ghi đè hóa đơn đã lập.</div>
+        <div class="small" id="bulkBillResult" role="status" aria-live="polite" style="margin-top:6px"></div>
+        <div class="actions" style="margin:10px 0 0" aria-label="Lọc phòng lập hóa đơn">
+          <button type="button" class="btn secondary" data-bill-filter="all">Tất cả phòng</button>
+          <button type="button" class="btn secondary" data-bill-filter="ready">Đủ điều kiện</button>
+          <button type="button" class="btn secondary" data-bill-filter="missing">Thiếu thông tin</button>
+          <button type="button" class="btn secondary" data-bill-filter="saved">Đã lập hóa đơn</button>
+        </div>
+      </div>
       <div class="panel" id="bulkInvoiceExportPanel" style="padding:14px;margin:12px 0">
         <b>📦 Xuất ảnh hóa đơn hàng loạt</b>
-        <div class="small muted" style="margin:6px 0 10px">Xuất tất cả hóa đơn đã lưu của tháng đang chọn; giữ nguyên thông tin, trạng thái thu tiền và mã QR chuyển khoản. Tải về dưới dạng một tệp ZIP.</div>
+        <div class="small muted" style="margin:6px 0 10px">Chọn từng hóa đơn đã lưu ở danh sách phòng bên dưới, hoặc chọn tất cả. Xuất ảnh PNG giữ nguyên thông tin, trạng thái thu tiền và mã QR chuyển khoản.</div>
         <div class="actions" style="margin-top:0">
-          <button type="button" class="btn" data-bulk-invoice-format="png">⬇ Tải tất cả hóa đơn PNG (ZIP)</button>
+          <button type="button" class="btn secondary" id="bulkExportSelectAll">Chọn tất cả hóa đơn</button>
+          <button type="button" class="btn secondary" id="bulkExportClear">Bỏ chọn</button>
+          <button type="button" class="btn" data-bulk-invoice-format="selected">⬇ Tải PNG đã chọn (0)</button>
+          <button type="button" class="btn secondary" data-bulk-invoice-format="png">⬇ Tải tất cả PNG (ZIP)</button>
         </div>
         <div id="bulkInvoiceExportStatus" class="small muted" role="status" aria-live="polite" style="margin-top:8px">Chưa xuất ảnh.</div>
       </div>
@@ -2620,6 +2644,8 @@ function allDepositHolding(){return state.rooms.reduce((s,r)=>s+(r.tenancies||[]
 
 let state = {settings:copy(DEFAULT_SETTINGS),rooms:[],bills:[],meterReadings:[],flexRooms:[],flexEntries:[],meterAccounts:copy(DEFAULT_METERS),meterPayments:[],expenses:[],flexWaterPayments:[],depositTransactions:[],settlements:[],billPayments:[],auditLog:[]};
 let selectedMonth = todayMonth();
+let bulkBillMonth='',bulkBillFilter='all';
+const bulkCreateSelection=new Set(),bulkExportSelection=new Set();
 let meterHistoryScope = 'month'; // 'month' = tháng được chọn; 'all' = mọi tháng có dữ liệu
 
 let readingsActiveView = 'meter';
@@ -3655,19 +3681,112 @@ function renderDashboardVisuals(){
       <div class="mini-donut-balance ${remaining<0?'negative':''}"><span>Còn lại</span><strong>${money(remaining)}</strong></div>
     </div>`;
 }
+function regularBillSaveError(b){
+  const fixedReading=meterRecord(b.roomId,b.tenancyId,b.month);
+  if(fixedReading&&(hasMeterSegments(b,'electric')||hasMeterSegments(b,'water')||['oldE','newE','oldW','newW'].some(k=>b[k]!==fixedReading[k])))return 'Chỉ số trong hóa đơn khác phiếu chốt điện/nước. Hãy kiểm tra phiếu chốt trước khi lập hóa đơn.';
+  const previousPeriodBill=state.bills.find(x=>x.roomId===b.roomId&&x.tenancyId===b.tenancyId&&x.month===previousMonthKey(b.month));
+  if(previousPeriodBill?.waterBillingPrior&&!b.waterBillingPrior&&b.waterMode==='person')return 'Hóa đơn nước theo người cần áp dụng tính tự động.';
+  const previous=latestBefore(b.roomId,b.month,b.tenancyId),meterPrevious=latestMeterBefore(b.roomId,b.month,b.tenancyId);
+  if((!b.electricSegments.length&&previous&&b.oldE!==previous.newE)||(!b.waterSegments.length&&(b.waterMode==='meter'||(b.waterMode==='person'&&b.waterAllowance>0))&&meterPrevious&&b.oldW!==meterPrevious.newW&&!(optionalPersonWater(b)&&b.newW===null&&b.oldW===null)))return 'Chỉ số cũ không khớp với hóa đơn trước. Vui lòng kiểm tra lại.';
+  if(earliestAfter(b.roomId,b.month,b.tenancyId))return 'Có hóa đơn tháng sau, chỉ được chọn Sửa tiền/phí để không thay đổi chuỗi chỉ số.';
+  return '';
+}
+function batchBillCandidate(r){
+  const t=activeTenancy(r);
+  if(!t||!tenancyValidInMonth(t,selectedMonth))return {kind:'inactive',reason:'Không có đợt thuê hợp lệ trong tháng.'};
+  if(getBill(r.id))return {kind:'saved',reason:'Đã lập hóa đơn.'};
+  if(state.settlements.some(x=>x.tenancyId===t.id)||earliestAfter(r.id,selectedMonth,t.id))return {kind:'missing',reason:'Đợt thuê đã quyết toán hoặc có hóa đơn tháng sau.'};
+  const reading=meterRecord(r.id,t.id,selectedMonth);
+  if(!reading)return {kind:'missing',reason:'Chưa lưu chỉ số điện tháng này.'};
+  try{
+    const b=billDraft(r,null,latestBefore(r.id,selectedMonth,t.id),latestMeterBefore(r.id,selectedMonth,t.id));
+    if(b.waterMode==='person'){
+      const p=b.waterPrior;
+      p.used=reading.oldW!==null&&reading.newW!==null?reading.newW-reading.oldW:null;
+      if(p.mode==='person'&&waterReadingGap(r.id,t.id,selectedMonth))p.used=null;
+      if(p.people==null&&p.used===null)p.people=0;
+    }else{b.waterBillingPrior=false;b.waterPrior=null;b.waterPriorAccounting='';}
+    if(!validMeterNumber(b.oldE)||!validMeterNumber(b.newE))return {kind:'missing',reason:'Thiếu chỉ số điện cũ hoặc mới.'};
+    if(b.waterMode==='meter'&&waterReadingGap(r.id,t.id,selectedMonth))return {kind:'missing',reason:'Có kỳ chưa ghi nước; cần kiểm tra và lập riêng.'};
+    const error=billError(b,{electric:false,water:false})||regularBillSaveError(b);
+    return error?{kind:'missing',reason:error}:{kind:'ready',bill:b,reason:b.newW===null?'Đủ điều kiện · Nước theo người, chưa ghi công tơ.':waterReadingGap(r.id,t.id,selectedMonth)?'Đủ điều kiện · Có kỳ thiếu số nước, chưa tính phụ thu.':'Đã chốt chỉ số, có thể lập hóa đơn.'};
+  }catch(e){return {kind:'missing',reason:e.message||'Cần kiểm tra thông tin phòng.'};}
+}
+function bulkBillSyncMonth(){
+  if(bulkBillMonth===selectedMonth)return;
+  bulkBillMonth=selectedMonth;bulkBillFilter='all';bulkCreateSelection.clear();bulkExportSelection.clear();
+  $('bulkBillResult').textContent='';$('bulkInvoiceExportStatus').textContent='Chưa xuất ảnh.';
+}
+function bulkBillControls(){
+  const ready=state.rooms.filter(r=>batchBillCandidate(r).kind==='ready');
+  const bills=state.bills.filter(b=>b.month===selectedMonth);
+  const readyIds=new Set(ready.map(r=>r.id)),billIds=new Set(bills.map(b=>b.id));
+  for(const k of bulkCreateSelection)if(!readyIds.has(k))bulkCreateSelection.delete(k);
+  for(const k of bulkExportSelection)if(!billIds.has(k))bulkExportSelection.delete(k);
+  $('bulkBillCreate').textContent=`Lập hóa đơn đã chọn (${bulkCreateSelection.size})`;
+  $('bulkBillCreate').disabled=!bulkCreateSelection.size;
+  $('bulkBillSelectAll').disabled=!ready.length;
+  $('bulkBillClear').disabled=!bulkCreateSelection.size;
+  $('bulkExportSelectAll').disabled=!bills.length;
+  $('bulkExportClear').disabled=!bulkExportSelection.size;
+  const selectedBtn=document.querySelector('[data-bulk-invoice-format="selected"]');
+  selectedBtn.textContent=`⬇ Tải PNG đã chọn (${bulkExportSelection.size})`;
+  selectedBtn.disabled=bulkInvoiceExportBusy||!bulkExportSelection.size;
+  document.querySelector('[data-bulk-invoice-format="png"]').disabled=bulkInvoiceExportBusy||!bills.length;
+  const missing=state.rooms.filter(r=>['missing','inactive'].includes(batchBillCandidate(r).kind)).length;
+  $('bulkBillSummary').textContent=`${ready.length} phòng đủ điều kiện · ${missing} phòng thiếu thông tin / bị khóa · ${bills.length} hóa đơn đã lập · Đang chọn ${bulkCreateSelection.size} phòng`;
+}
+function bulkExportCheckbox(b){return `<label class="qp-bill-check"><input type="checkbox" data-bulk-export-id="${safe(b.id)}" ${bulkExportSelection.has(b.id)?'checked':''}> Chọn xuất PNG</label>`;}
+function bulkBillCreateSelected(){
+  if(window.qpCurrentRole==='viewer'||!bulkCreateSelection.size)return;
+  const candidates=[],skipped=[];
+  for(const rid of bulkCreateSelection){const r=getRoom(rid),c=r?batchBillCandidate(r):{kind:'missing',reason:'Phòng không còn tồn tại.'};if(c.kind==='ready')candidates.push(c.bill);else skipped.push((r?.name||rid)+': '+c.reason);}
+  if(!candidates.length){renderInvoiceReadings();$('bulkBillResult').textContent='Không có phòng đủ điều kiện. '+skipped.join('; ');return;}
+  const total=candidates.reduce((sum,b)=>sum+calc(b).total,0);
+  if(!confirm(`Lập ${candidates.length} hóa đơn tháng ${monthText(selectedMonth)}?\n${candidates.map(b=>'Phòng '+b.roomName+': '+money(calc(b).total)).join('\n')}\nTổng: ${money(total)}.\nSử dụng đơn giá, số người và phí cố định hiện tại; chưa gồm phí phát sinh nhập riêng.${skipped.length?'\nBỏ qua: '+skipped.join('; '):''}`))return;
+  const old=copy(state),now=new Date().toISOString();
+  try{
+    for(const b of candidates){b.createdAt=now;b.updatedAt=now;state.bills.push(b);}
+    validateData(copy(state));
+    if(!save()){state=old;return;}
+  }catch(e){state=old;alert('Không thể lập hóa đơn: '+e.message);return;}
+  bulkCreateSelection.clear();bulkBillFilter='all';
+  for(const b of candidates)bulkExportSelection.add(b.id);
+  render();$('bulkBillResult').textContent=`Đã lập ${candidates.length} hóa đơn. Các hóa đơn mới đã được chọn để xuất PNG.`+(skipped.length?' Bỏ qua: '+skipped.join('; '):'');
+  toast('Đã lập '+candidates.length+' hóa đơn.');
+}
 function renderInvoiceReadings(){
+  bulkBillSyncMonth();
   const rooms=[...state.rooms].sort((a,b)=>a.name.localeCompare(b.name,'vi',{numeric:true}));
   $('readingList').innerHTML=rooms.length?rooms.map(r=>{
     const t=activeTenancy(r),canBill=!!t&&tenancyValidInMonth(t,selectedMonth);
     const b=canBill?getBill(r.id):null,v=b?calc(b):null;
     const previousBills=state.bills.filter(x=>x.roomId===r.id&&x.month===selectedMonth&&(!b||x.id!==b.id));
-    const oldLinks=previousBills.map(x=>`<div class="detail small">Đợt thuê cũ · ${safe(x.tenant||'Không rõ tên')} · ${money(calc(x).total)} <button class="btn secondary" data-action="invoice" data-id="${safe(x.id)}">Xem hóa đơn</button> ${!billIsEditLocked(x)?`<button class="btn secondary" data-action="edit-bill-money" data-id="${safe(x.id)}">✏ Sửa tiền/phí</button>`:''} ${dashboardPaymentButton(x)}</div>`).join('');
+    const candidate=batchBillCandidate(r);
+    if(bulkBillFilter!=='all'&&!(bulkBillFilter==='saved'?(b||previousBills.length):bulkBillFilter==='missing'?['missing','inactive'].includes(candidate.kind):candidate.kind===bulkBillFilter))return '';
+    const oldLinks=previousBills.map(x=>`<div class="detail small">${bulkExportCheckbox(x)} Đợt thuê cũ · ${safe(x.tenant||'Không rõ tên')} · ${money(calc(x).total)} <button class="btn secondary" data-action="invoice" data-id="${safe(x.id)}">Xem hóa đơn</button> ${!billIsEditLocked(x)?`<button class="btn secondary" data-action="edit-bill-money" data-id="${safe(x.id)}">✏ Sửa tiền/phí</button>`:''} ${dashboardPaymentButton(x)}</div>`).join('');
     return `<article class="item"><div class="item-head"><div><div class="item-title">Phòng ${safe(r.name)}</div><div class="detail">${t?safe(r.tenant||'(Chờ cập nhật tên)'):'Phòng trống'} · Tiền thuê: ${money(r.rent)}</div></div><span class="occupancy-badge ${roomOccupancy(r)}">${roomOccupancy(r)==='vacant'?'PHÒNG TRỐNG':roomOccupancy(r)==='pending'?'CHỜ CHỐT THUÊ':'CÓ KHÁCH'}</span></div>
+      <div class="detail small" style="margin:8px 0">${candidate.kind==='ready'?`<label class="qp-bill-check"><input type="checkbox" data-bulk-create-id="${safe(r.id)}" ${bulkCreateSelection.has(r.id)?'checked':''}> Chọn lập hóa đơn</label> <span class="occupancy-badge occupied">ĐỦ ĐIỀU KIỆN</span> · ${money(calc(candidate.bill).total)}`:['missing','inactive'].includes(candidate.kind)?`<span class="occupancy-badge pending">${candidate.kind==='inactive'?'KHÔNG CÓ ĐỢT THUÊ':'CHƯA ĐỦ'}</span> · ${safe(candidate.reason)}`:candidate.kind==='saved'?'<span class="occupancy-badge occupied">ĐÃ LẬP HÓA ĐƠN</span>':''} ${b?bulkExportCheckbox(b):''}</div>
+      ${candidate.kind==='ready'?`<div class="small muted">${safe(candidate.reason)}</div>`:''}
       ${b?`<div class="detail">Điện: ${hasMeterSegments(b,'electric')?meterSegmentsOf(b,'electric').length+' giai đoạn · '+Number(totalMeterVolume(b,'electric').toFixed(3))+' kWh':b.oldE+' → '+b.newE+' kWh'} ${b.waterMode==='meter'||b.waterAllowance>0||hasMeterSegments(b,'water')?`· Nước: ${hasMeterSegments(b,'water')?meterSegmentsOf(b,'water').length+' giai đoạn · '+Number(totalMeterVolume(b,'water').toFixed(3))+' m³':b.newW===null?'chưa ghi':b.oldW+' → '+b.newW+' m³'}`:'· Nước theo người'}</div><div class="price">${money(v.total)}</div>`:''}
-      <div class="actions">${canBill?b?.settledBy||state.settlements.some(x=>x.tenancyId===t?.id)?'<span class="muted small">Đợt thuê đã quyết toán: chỉ xem lịch sử.</span>':b&&billIsEditLocked(b)?'':b&&earliestAfter(r.id,selectedMonth,b.tenancyId)?`<button class="btn" data-action="edit-bill-money" data-id="${safe(b.id)}">✏ Sửa tiền/phí</button>`:`<button class="btn" data-action="bill" data-id="${safe(r.id)}">${b?'Sửa hóa đơn':'✏ Nhập chỉ số'}</button>`:'<span class="muted small">Không có đợt thuê đang hoạt động trong tháng được chọn.</span>'}${b?`<button class="btn secondary" data-action="invoice" data-id="${safe(b.id)}">Xem / In</button>${dashboardPaymentButton(b)}<button class="btn danger" data-action="delete-bill" data-id="${safe(b.id)}">Xóa hóa đơn</button>`:''}</div>
+      <div class="actions">${canBill?b?.settledBy||state.settlements.some(x=>x.tenancyId===t?.id)?'<span class="muted small">Đợt thuê đã quyết toán: chỉ xem lịch sử.</span>':b&&billIsEditLocked(b)?'':b&&earliestAfter(r.id,selectedMonth,b.tenancyId)?`<button class="btn" data-action="edit-bill-money" data-id="${safe(b.id)}">✏ Sửa tiền/phí</button>`:`<button class="btn" data-action="bill" data-id="${safe(r.id)}">${b?'Sửa hóa đơn':candidate.kind==='ready'?'Lập / kiểm tra hóa đơn':'✏ Nhập chỉ số'}</button>`:'<span class="muted small">Không có đợt thuê đang hoạt động trong tháng được chọn.</span>'}${b?`<button class="btn secondary" data-action="invoice" data-id="${safe(b.id)}">Xem / In</button>${dashboardPaymentButton(b)}<button class="btn danger" data-action="delete-bill" data-id="${safe(b.id)}">Xóa hóa đơn</button>`:''}</div>
       ${oldLinks?`<hr class="divider"><b>Hóa đơn các đợt thuê khác trong cùng tháng</b>${oldLinks}`:''}</article>`;
   }).join(''):empty('Chưa có phòng. Hãy vào mục “Phòng trọ” để thêm phòng.');
+  if(!$('readingList').innerHTML.trim())$('readingList').innerHTML=empty('Không có phòng phù hợp bộ lọc.');
+  document.querySelectorAll('[data-bill-filter]').forEach(el=>{const on=el.dataset.billFilter===bulkBillFilter;el.classList.toggle('secondary',!on);el.setAttribute('aria-pressed',String(on));});
+  bulkBillControls();
 }
+$('readingList').addEventListener('change',e=>{
+  const el=e.target;if(el.matches('[data-bulk-create-id]')){const k=el.dataset.bulkCreateId;el.checked?bulkCreateSelection.add(k):bulkCreateSelection.delete(k);}
+  else if(el.matches('[data-bulk-export-id]')){const k=el.dataset.bulkExportId;el.checked?bulkExportSelection.add(k):bulkExportSelection.delete(k);}else return;
+  bulkBillControls();
+});
+$('bulkBillSelectAll').addEventListener('click',()=>{for(const r of state.rooms)if(batchBillCandidate(r).kind==='ready')bulkCreateSelection.add(r.id);renderInvoiceReadings();});
+$('bulkBillClear').addEventListener('click',()=>{bulkCreateSelection.clear();renderInvoiceReadings();});
+$('bulkBillCreate').addEventListener('click',bulkBillCreateSelected);
+$('bulkExportSelectAll').addEventListener('click',()=>{for(const b of state.bills)if(b.month===selectedMonth)bulkExportSelection.add(b.id);renderInvoiceReadings();});
+$('bulkExportClear').addEventListener('click',()=>{bulkExportSelection.clear();renderInvoiceReadings();});
+document.querySelectorAll('[data-bill-filter]').forEach(el=>el.addEventListener('click',()=>{bulkBillFilter=el.dataset.billFilter;renderInvoiceReadings();}));
 function renderRooms(){
   const rooms=[...state.rooms].sort((a,b)=>a.name.localeCompare(b.name,'vi',{numeric:true}));
   $('roomList').innerHTML=rooms.length?rooms.map(r=>{
@@ -4774,17 +4893,17 @@ function meterContinuityError(b,type){
   }
   return '';
 }
-function billError(b){
+function billError(b,modes=segmentModes){
   if(b){try{
-    if(segmentModes.electric)normalizeMeterSegments(b.electricSegments,'electric',b.month);
-    if(segmentModes.water)normalizeMeterSegments(b.waterSegments,'water',b.month);
+    if(modes.electric)normalizeMeterSegments(b.electricSegments,'electric',b.month);
+    if(modes.water)normalizeMeterSegments(b.waterSegments,'water',b.month);
     if(!historicalMoneyEdit){
       const ce=meterContinuityError(b,'electric'),cw=meterContinuityError(b,'water');
       if(ce||cw)return ce||cw;
     }
   }catch(e){return e.message;}
-  if(segmentModes.electric&&!b.electricSegments.length)return 'Thêm ít nhất 1 giai đoạn điện.';
-  if(segmentModes.water&&!b.waterSegments.length)return 'Thêm ít nhất 1 giai đoạn nước.';
+  if(modes.electric&&!b.electricSegments.length)return 'Thêm ít nhất 1 giai đoạn điện.';
+  if(modes.water&&!b.waterSegments.length)return 'Thêm ít nhất 1 giai đoạn nước.';
   if(b.waterMode==='person'&&(!Number.isSafeInteger(b.waterAllowance)||b.waterAllowance<0))return 'Định mức nước phải là số nguyên không âm.';
   if(b.waterBillingPrior){
     const p=b.waterPrior;
@@ -4804,9 +4923,9 @@ function billError(b){
     || b.oldE<0 || b.newE<0 || b.rent<0 || !Number.isSafeInteger(b.rent)
     || !Number.isInteger(b.adults)||!Number.isInteger(b.children)||b.adults<0||b.children<0||b.occupants<1)
     return 'Vui lòng nhập đầy đủ số điện, tiền phòng,\nngười lớn và trẻ em hợp lệ.';
-  if(!segmentModes.electric&&b.newE<b.oldE)return '⚠️ Số điện MỚI không được nhỏ hơn số điện CŨ.';
-  if(b.waterBillingPrior||b.waterMode==='meter'||(b.waterMode==='person'&&b.waterAllowance>0)||segmentModes.water){
-    if(!waterReadingValid(b.oldW,b.newW,!optionalPersonWater(b),segmentModes.water))return 'Vui lòng nhập chỉ số nước hợp lệ. Phòng tính theo m³ cần đủ hai chỉ số; nếu chưa ghi, hãy quay lại Ghi số điện & nước.';
+  if(!modes.electric&&b.newE<b.oldE)return '⚠️ Số điện MỚI không được nhỏ hơn số điện CŨ.';
+  if(b.waterBillingPrior||b.waterMode==='meter'||(b.waterMode==='person'&&b.waterAllowance>0)||modes.water){
+    if(!waterReadingValid(b.oldW,b.newW,!optionalPersonWater(b),modes.water))return 'Vui lòng nhập chỉ số nước hợp lệ. Phòng tính theo m³ cần đủ hai chỉ số; nếu chưa ghi, hãy quay lại Ghi số điện & nước.';
   }
   if(![b.electricRate,b.waterRate,b.waterPerPerson,b.waterExcessRate].every(n=>Number.isSafeInteger(n)&&n>=0))return 'Đơn giá điện/nước phải là số nguyên không âm.';
   return '';
@@ -4875,31 +4994,14 @@ $('billForm').addEventListener('submit',e=>{
     if(originalBill&&billIsEditLocked(originalBill)){
       alert('Hóa đơn đã thu hoặc đã quyết toán không được sửa.');return;
     }
-    const fixedReading=meterRecord(b.roomId,b.tenancyId,b.month);
-    if(fixedReading&&!historicalMoneyEdit){
-      if(hasMeterSegments(b,'electric')||hasMeterSegments(b,'water')||
-        ['oldE','newE','oldW','newW'].some(k=>b[k]!==fixedReading[k])){
-        alert('Chỉ số trong hóa đơn khác phiếu chốt điện/nước. Hãy trở lại Ghi số điện & nước để chỉnh trước khi lập hóa đơn. Nếu thay công tơ nhiều lần trong kỳ, cần xử lý phiếu chốt trước.');return;
-      }
-    }
-    const previousPeriodBill=state.bills.find(x=>x.roomId===b.roomId&&x.tenancyId===b.tenancyId&&x.month===previousMonthKey(b.month));
-    if(previousPeriodBill?.waterBillingPrior&&!b.waterBillingPrior&&b.waterMode==='person'){
-      alert('Hóa đơn nước theo người cần áp dụng tính tự động. Hãy mở lại màn hình nhập.');return;
-    }
+    const validation=regularBillSaveError(b);
+    if(validation){alert(validation);return;}
     if(b.waterBillingPrior&&b.waterPriorAccounting!=='current-base-prior-excess'&&b.waterPrior?.sourceBillId&&!b.waterPrior.included){
       const priorSource=state.bills.find(x=>x.id===b.waterPrior.sourceBillId);
       if(priorSource&&!priorSource.waterBillingPrior&&
         !confirm(`⚠️ Hóa đơn tháng ${monthText(priorSource.month)} ĐÃ TÍNH nước theo cách cũ.
 Nếu vẫn thu lại tiền nước kỳ đó có thể bị tính TRÙNG.
 Chỉ bấm OK khi xác nhận khoản nước đó CHƯA được thu/tính ở hóa đơn cũ.`))return;
-    }
-    const previous=latestBefore(b.roomId,b.month,b.tenancyId),meterPrevious=latestMeterBefore(b.roomId,b.month,b.tenancyId);
-    if((!b.electricSegments.length&&previous&&b.oldE!==previous.newE) ||
-       (!b.waterSegments.length&&(b.waterMode==='meter'||(b.waterMode==='person'&&b.waterAllowance>0))&&meterPrevious&&b.oldW!==meterPrevious.newW&&!(optionalPersonWater(b)&&b.newW===null&&b.oldW===null))){
-      alert('Chỉ số cũ không khớp với hóa đơn trước. Vui lòng mở lại màn hình nhập.');return;
-    }
-    if(earliestAfter(b.roomId,b.month,b.tenancyId)){
-      alert('Có hóa đơn tháng sau, chỉ được chọn Sửa tiền/phí để không thay đổi chuỗi chỉ số.');return;
     }
   }
   const old=copy(state);
@@ -5105,13 +5207,13 @@ function bulkInvoiceSafeName(value){
 function bulkInvoiceCanvasBlob(canvas,type,quality){
   return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Không tạo được ảnh '+type)),type,quality));
 }
-async function bulkInvoiceRun(){
+async function bulkInvoiceRun(selectedOnly=false){
   if(bulkInvoiceExportBusy)return;
   const status=document.getElementById('bulkInvoiceExportStatus');
   const buttons=[...document.querySelectorAll('[data-bulk-invoice-format]')];
   const targetMonth=selectedMonth;
-  const bills=state.bills.filter(b=>b.month===targetMonth).sort((a,b)=>String(a.roomName).localeCompare(String(b.roomName),'vi',{numeric:true}));
-  if(!bills.length){if(status)status.textContent='Tháng '+monthText(targetMonth)+' chưa có hóa đơn đã lưu để xuất.';return;}
+  const bills=state.bills.filter(b=>b.month===targetMonth&&(!selectedOnly||bulkExportSelection.has(b.id))).sort((a,b)=>String(a.roomName).localeCompare(String(b.roomName),'vi',{numeric:true}));
+  if(!bills.length){if(status)status.textContent=selectedOnly?'Chưa chọn hóa đơn để xuất.':'Tháng '+monthText(targetMonth)+' chưa có hóa đơn đã lưu để xuất.';return;}
   bulkInvoiceExportBusy=true;buttons.forEach(btn=>btn.disabled=true);
   const originalContent=$('invoiceContent').innerHTML;
   const originalShownId=shownInvoiceId;
@@ -5164,10 +5266,10 @@ async function bulkInvoiceRun(){
     $('invoiceContent').innerHTML=originalContent;
     shownInvoiceId=originalShownId;
     window.scrollTo(previousScrollX,previousScrollY);
-    bulkInvoiceExportBusy=false;buttons.forEach(btn=>btn.disabled=false);
+    bulkInvoiceExportBusy=false;bulkBillControls();
   }
 }
-document.querySelectorAll('[data-bulk-invoice-format]').forEach(btn=>btn.addEventListener('click',()=>bulkInvoiceRun()));
+document.querySelectorAll('[data-bulk-invoice-format]').forEach(btn=>btn.addEventListener('click',()=>bulkInvoiceRun(btn.dataset.bulkInvoiceFormat==='selected')));
 
 
 // ---------------- KHOẢN THU KHÁC / SỔ THU CHI V4 ----------------
