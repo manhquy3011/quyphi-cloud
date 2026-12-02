@@ -567,7 +567,8 @@ html{
     --qp-soft-alpha:.72;
     --qp-header-alpha:.88;
     --qp-ink-wash:var(--qp-ink-wash-bg);
-    --qp-background-size:contain;
+    --qp-fit-background-size:100% 100%;
+    --qp-background-size:var(--qp-fit-background-size);
     background:#f5f6f3
   }
 body{
@@ -575,9 +576,12 @@ body{
  background-color:#f5f6f3!important;
  background-position:center top,center top!important;
  background-repeat:no-repeat,no-repeat!important;
- background-size:var(--qp-background-size,contain),var(--qp-background-size,contain)!important;
+ background-size:100% 100%,var(--qp-background-size,var(--qp-fit-background-size))!important;
  background-attachment:fixed,fixed!important;
  min-height:100vh;color:#173b33;
+}
+@media (orientation:portrait){
+  :root{--qp-fit-background-size:cover;}
 }
 .top{position:sticky;top:0;z-index:40;
      background:linear-gradient(115deg,rgba(7,82,69,.92),rgba(16,105,87,.91) 50%,rgba(9,82,71,.93))!important;
@@ -2072,8 +2076,9 @@ body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.
       <div class="field qp-appearance-controls">
         <label for="qpBackgroundScale">Khung hiển thị hình nền</label>
         <select id="qpBackgroundScale" aria-label="Chọn mức xa gần của hình nền website">
-          <option value="fit" selected>Xa hơn — thấy được toàn cảnh hơn</option>
-          <option value="cover">Đầy màn hình — cân đối</option>
+          <option value="fit" selected>Vừa khung — kín màn hình, không cắt ảnh (PC)</option>
+          <option value="cover">Phủ kín — giữ tỷ lệ ảnh, có thể cắt mép</option>
+          <option value="contain">Toàn cảnh — giữ tỷ lệ ảnh, có thể có viền</option>
           <option value="close">Cận hơn — nổi bật tranh nền</option>
         </select>
       </div>
@@ -6042,7 +6047,7 @@ $('expensePaidDate').value=localToday();refreshExpenseRowControls();
 (function initQpBackgroundScale(){
   const select=document.getElementById('qpBackgroundScale');
   if(!select)return;
-  const sizes={fit:'contain',cover:'cover',close:'115% auto'};
+  const sizes={fit:'var(--qp-fit-background-size)',cover:'cover',contain:'contain',close:'max(115vw, 204.5vh) auto'};
   let initial='fit';
   try{const stored=localStorage.getItem('quyphi_ui_background_scale');if(Object.prototype.hasOwnProperty.call(sizes,stored))initial=stored;}catch(_ignored){}
   function apply(value){
