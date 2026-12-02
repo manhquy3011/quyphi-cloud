@@ -567,6 +567,7 @@ html{
     --qp-soft-alpha:.72;
     --qp-header-alpha:.88;
     --qp-ink-wash:var(--qp-ink-wash-bg);
+    --qp-background-size:contain;
     background:#f5f6f3
   }
 body{
@@ -574,7 +575,7 @@ body{
  background-color:#f5f6f3!important;
  background-position:center top,center top!important;
  background-repeat:no-repeat,no-repeat!important;
- background-size:cover,cover!important;
+ background-size:var(--qp-background-size,contain),var(--qp-background-size,contain)!important;
  background-attachment:fixed,fixed!important;
  min-height:100vh;color:#173b33;
 }
@@ -2066,6 +2067,14 @@ body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.
           <option value="light">Nhạt — dễ đọc nhất</option>
           <option value="medium" selected>Vừa — cân đối</option>
           <option value="dark">Đậm — nổi bật tranh nền</option>
+        </select>
+      </div>
+      <div class="field qp-appearance-controls">
+        <label for="qpBackgroundScale">Khung hiển thị hình nền</label>
+        <select id="qpBackgroundScale" aria-label="Chọn mức xa gần của hình nền website">
+          <option value="fit" selected>Xa hơn — thấy được toàn cảnh hơn</option>
+          <option value="cover">Đầy màn hình — cân đối</option>
+          <option value="close">Cận hơn — nổi bật tranh nền</option>
         </select>
       </div>
       <p class="soft-muted qp-appearance-help">Chỉ thay đổi hình nền trên thiết bị đang sử dụng, không sửa dữ liệu phòng trọ, hóa đơn hoặc Supabase.</p>
@@ -6027,6 +6036,25 @@ $('expensePaidDate').value=localToday();refreshExpenseRowControls();
   select.addEventListener('change',()=>{
     const v=apply(select.value);
     try{localStorage.setItem('quyphi_ui_background',v);}catch(_ignored){}
+  });
+})();
+// Lưu lựa chọn khung hiển thị nền chỉ trên máy này, không đồng bộ vào dữ liệu nghiệp vụ.
+(function initQpBackgroundScale(){
+  const select=document.getElementById('qpBackgroundScale');
+  if(!select)return;
+  const sizes={fit:'contain',cover:'cover',close:'115% auto'};
+  let initial='fit';
+  try{const stored=localStorage.getItem('quyphi_ui_background_scale');if(Object.prototype.hasOwnProperty.call(sizes,stored))initial=stored;}catch(_ignored){}
+  function apply(value){
+    const v=Object.prototype.hasOwnProperty.call(sizes,value)?value:'fit';
+    document.documentElement.style.setProperty('--qp-background-size',sizes[v]);
+    select.value=v;
+    return v;
+  }
+  apply(initial);
+  select.addEventListener('change',()=>{
+    const v=apply(select.value);
+    try{localStorage.setItem('quyphi_ui_background_scale',v);}catch(_ignored){}
   });
 })();
 // Lưu lựa chọn cường độ tranh chỉ trên máy này, không đồng bộ vào dữ liệu nghiệp vụ.
