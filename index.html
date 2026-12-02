@@ -570,7 +570,7 @@ html{
     background:#f5f6f3
   }
 body{
- background-image:linear-gradient(rgba(255,255,255,var(--qp-ink-wash)),rgba(255,255,255,var(--qp-ink-wash))),url('./nen-quy-phi.webp')!important;
+ background-image:linear-gradient(rgba(255,255,255,var(--qp-ink-wash)),rgba(255,255,255,var(--qp-ink-wash))),var(--qp-background-image,url('./nen-quy-phi.webp'))!important;
  background-color:#f5f6f3!important;
  background-position:center top,center top!important;
  background-repeat:no-repeat,no-repeat!important;
@@ -2053,6 +2053,13 @@ body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.
   <section id="settings" class="view"><h2>Cài đặt</h2>
     <div class="panel qp-appearance-panel">
       <h3>🎨 Giao diện thủy mặc</h3>
+      <div class="field qp-appearance-controls">
+        <label for="qpBackgroundChoice">Hình nền website</label>
+        <select id="qpBackgroundChoice" aria-label="Chọn hình nền website">
+          <option value="original" selected>Tranh thủy mặc — nền gốc</option>
+          <option value="backup">Có công mài sắt, có ngày nên kim — nền dự phòng</option>
+        </select>
+      </div>
       <div class="field qp-appearance-controls">
         <label for="qpInkStrength">Độ đậm tranh nền</label>
         <select id="qpInkStrength" aria-label="Chọn độ đậm tranh thủy mặc">
@@ -6003,6 +6010,25 @@ function pickMonth(){selectedMonth=$('yearSel').value+'-'+String($('monthSel').v
 $('monthSel').addEventListener('change',pickMonth);$('yearSel').addEventListener('change',pickMonth);
 setInterval(()=>{$('currentDate').textContent=nowLong();},60000);
 $('expensePaidDate').value=localToday();refreshExpenseRowControls();
+// Hình nền riêng trên từng trình duyệt; không thay đổi dữ liệu nghiệp vụ.
+(function initQpBackgroundChoice(){
+  const select=document.getElementById('qpBackgroundChoice');
+  if(!select)return;
+  const images={original:"url('./nen-quy-phi.webp')",backup:"url('./nen-quy-phi-du-phong.webp')"};
+  let initial='original';
+  try{const stored=localStorage.getItem('quyphi_ui_background');if(Object.prototype.hasOwnProperty.call(images,stored))initial=stored;}catch(_ignored){}
+  function apply(value){
+    const v=Object.prototype.hasOwnProperty.call(images,value)?value:'original';
+    document.documentElement.style.setProperty('--qp-background-image',images[v]);
+    select.value=v;
+    return v;
+  }
+  apply(initial);
+  select.addEventListener('change',()=>{
+    const v=apply(select.value);
+    try{localStorage.setItem('quyphi_ui_background',v);}catch(_ignored){}
+  });
+})();
 // Lưu lựa chọn cường độ tranh chỉ trên máy này, không đồng bộ vào dữ liệu nghiệp vụ.
 (function initQpInkStrength(){
   const select=document.getElementById('qpInkStrength');
