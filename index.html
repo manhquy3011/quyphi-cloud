@@ -2002,6 +2002,12 @@ body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.
     <div id="flexSummary" class="finance-kpis"></div>
     <p class="soft-muted">Số dư dự kiến = <b>tổng phiếu Khoản thu khác</b> − <b>tiền nước phải trả</b>. Số dư thực tế = <b>Khoản thu khác đã nhận</b> − <b>tiền nước đã đóng</b>. Tiền nước này không được trừ vào <b>khoản thu chi chính</b>.</p>
     <h3 class="finance-section-title">Danh sách khoản thu khác</h3>
+    <div id="qpFlexDepositSummary" class="finance-card"></div>
+    <nav class="deposit-switch" id="qpFlexFilters" aria-label="Trạng thái thuê">
+      <button type="button" class="deposit-switch-btn active" data-action="flex-filter" data-id="active">Đang thuê</button>
+      <button type="button" class="deposit-switch-btn" data-action="flex-filter" data-id="left">Đã rời đi</button>
+      <button type="button" class="deposit-switch-btn" data-action="flex-filter" data-id="all">Tất cả</button>
+    </nav>
     <div id="flexRoomList" class="stack"></div>
   </section>
   <section id="finance" class="view">
@@ -2363,6 +2369,23 @@ body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.
   <p class="note small">Nhật ký chỉ đọc, lấy từ các hóa đơn đã lưu; không xóa lịch sử khi thay công tơ. Dòng ghi công tơ không tự thay thế phiếu quyết toán.</p><div id="meterHistoryContent"></div>
   </div><div class="modal-footer"><button class="btn secondary" type="button" data-close="meterHistoryDialog">Đóng</button></div></dialog>
 <!-- Phòng thu linh hoạt: đơn vị nhập nghìn đồng; dữ liệu luôn lưu VND. -->
+<dialog id="qpFlexArchiveDialog"><form id="qpFlexArchiveForm"><div class="modal-body">
+  <div class="modal-title"><h2 id="qpFlexArchiveTitle">Ngừng thuê</h2><button type="button" class="icon-close" data-close="qpFlexArchiveDialog">×</button></div>
+  <input type="hidden" id="qpFlexArchiveId"><div id="qpFlexArchiveInfo" class="note"></div>
+  <div class="field"><label for="qpFlexLeftDate">Ngày rời đi</label><input type="date" id="qpFlexLeftDate" required></div>
+  <div class="field"><label for="qpFlexLeftNote">Lý do / ghi chú</label><textarea id="qpFlexLeftNote" maxlength="300"></textarea></div>
+  <p class="soft-muted">Giữ nguyên mọi phiếu thu và tiền cọc. Không tự hoàn cọc hoặc xóa công nợ. Không lập phiếu mới sau tháng rời đi.</p>
+  </div><div class="modal-footer"><button type="button" class="btn secondary" data-close="qpFlexArchiveDialog">Hủy</button><button class="btn" type="submit">Xác nhận ngừng thuê</button></div></form></dialog>
+<dialog id="qpFlexHistoryDialog"><div class="modal-body"><div class="modal-title"><h2 id="qpFlexHistoryTitle">Lịch sử</h2><button class="icon-close" type="button" data-close="qpFlexHistoryDialog">×</button></div><div id="qpFlexHistoryBody" class="stack"></div></div><div class="modal-footer"><button type="button" class="btn secondary" data-close="qpFlexHistoryDialog">Đóng</button></div></dialog>
+<dialog id="qpFlexDepositDialog"><form id="qpFlexDepositForm"><div class="modal-body">
+  <div class="modal-title"><h2 id="qpFlexDepositTitle">Tiền cọc</h2><button type="button" class="icon-close" data-close="qpFlexDepositDialog">×</button></div>
+  <input type="hidden" id="qpFlexDepositId"><div id="qpFlexDepositInfo" class="note"></div>
+  <div class="field"><label for="qpFlexDepositType">Loại giao dịch</label><select id="qpFlexDepositType"><option value="receive">Nhận cọc</option><option value="refund">Hoàn cọc</option><option value="deduct">Khấu trừ cọc</option></select></div>
+  <div class="field"><label for="qpFlexDepositDate">Ngày giao dịch</label><input type="date" id="qpFlexDepositDate" required></div>
+  <div class="field"><label for="qpFlexDepositAmount">Số tiền (nghìn đ)</label><input type="number" min="0.001" step="any" id="qpFlexDepositAmount" placeholder="2000 = 2.000.000 đ" required></div>
+  <div class="field"><label for="qpFlexDepositNote">Ghi chú (bắt buộc khi khấu trừ)</label><textarea id="qpFlexDepositNote" maxlength="300"></textarea></div>
+  <p class="soft-muted">Sổ cọc riêng; không cộng vào doanh thu, không tự thanh toán phiếu thu.</p>
+  </div><div class="modal-footer"><button type="button" class="btn secondary" data-close="qpFlexDepositDialog">Hủy</button><button class="btn" type="submit">Ghi nhận giao dịch</button></div></form></dialog>
 <dialog id="flexRoomDialog"><form id="flexRoomForm"><div class="modal-body">
   <div class="modal-title"><h2 id="flexRoomTitle">Thêm phòng khoản thu khác</h2><button type="button" class="icon-close" data-close="flexRoomDialog">×</button></div>
   <input id="flexRoomId" type="hidden">
@@ -2687,7 +2710,7 @@ let auditBaseline=null;
 function auditChanges(before,after){
   if(!before)return [];
   const types=[['meterReadings','chốt công tơ'],['bills','hóa đơn'],['billPayments','lần thu tiền'],['meterPayments','tiền điện'],
-    ['expenses','khoản chi'],['flexEntries','Khoản thu khác'],['flexWaterPayments','tiền nước tổng'],
+    ['expenses','khoản chi'],['flexRooms','hồ sơ khoản thu khác / cọc'],['flexEntries','Khoản thu khác'],['flexWaterPayments','tiền nước tổng'],
     ['depositTransactions','giao dịch cọc'],['settlements','quyết toán'],['rooms','thông tin phòng']];
   const keyFor=(kind,x)=>kind==='meterReadings'?x.roomId+'/'+x.tenancyId+'/'+x.month:kind==='meterPayments'?x.meterId+'/'+x.month:
     kind==='flexWaterPayments'?x.month:String(x.id);
@@ -2698,6 +2721,7 @@ function auditChanges(before,after){
     if(kind==='billPayments')return money(x.amount)+' ngày '+(x.date||'chưa rõ')+' (hóa đơn '+x.billId.slice(-8)+')';
     if(kind==='meterPayments')return x.month+' '+x.meterId+' '+money(x.amount)+' '+(x.paid?'đã chi':'chưa chi');
     if(kind==='expenses')return x.name+' '+x.month+' '+money(x.amount);
+    if(kind==='flexRooms')return x.name+' · '+(x.leftDate?'rời đi '+x.leftDate:'đang thuê')+' · cọc còn giữ '+money(flexDepositBalance(x));
     if(kind==='flexEntries')return x.month+' '+money((x.items||[]).reduce((n,i)=>n+i.amount,0));
     if(kind==='flexWaterPayments')return x.month+' '+money(x.amount);
     if(kind==='depositTransactions')return x.roomName+' '+x.type+' '+money(x.amount);
@@ -2915,7 +2939,15 @@ function validateData(input){
       if(!type||!plate)throw Error('Phương tiện phải có loại xe và biển số.');
       return {id:typeof v.id==='string'&&v.id?v.id:id(),type,plate};
     });
-    return {id:r.id,name:r.name.trim().slice(0,60),tenant:String(r.tenant??'').slice(0,100),phone:String(r.phone??'').slice(0,30),vehicles:normalizedVehicles};
+    const leftDate=readFinancialDate(r.leftDate,'Ngày rời đi khoản thu khác');
+    const deposits=boundedArray(r.deposits,'Giao dịch cọc khoản thu khác').map(x=>{
+      if(!x||typeof x.id!=='string'||!x.id||!['receive','refund','deduct'].includes(x.type))throw Error('Giao dịch cọc khoản thu khác không hợp lệ.');
+      const date=readFinancialDate(x.date,'Ngày giao dịch cọc'),amount=moneyInt(x.amount,'Tiền cọc khoản thu khác');
+      if(!date||amount<=0)throw Error('Giao dịch cọc phải có ngày và số tiền dương.');
+      return {id:x.id,type:x.type,date,amount,note:String(x.note??'').slice(0,300)};
+    });
+    if(new Set(deposits.map(x=>x.id)).size!==deposits.length||!flexDepositValid(deposits))throw Error('Sổ cọc khoản thu khác bị trùng hoặc âm số dư.');
+    return {id:r.id,name:r.name.trim().slice(0,60),tenant:String(r.tenant??'').slice(0,100),phone:String(r.phone??'').slice(0,30),vehicles:normalizedVehicles,leftDate,leftNote:leftDate?String(r.leftNote??'').slice(0,300):'',deposits};
   });
   const flexEntries=boundedArray(d.flexEntries,'Phiếu khoản thu khác').map(e=>{
     if(!e||typeof e.id!=='string'||typeof e.roomId!=='string'||!validMonth(e.month)||!Array.isArray(e.items)||!e.items.length||e.items.length>80)throw Error('Phiếu khoản thu khác không hợp lệ.');
@@ -3019,7 +3051,7 @@ function validateData(input){
     message:String(x?.message||'').slice(0,220)
   })).filter(x=>x.id&&x.message).slice(-300);
   const unique=a=>new Set(a).size===a.length;
-  if(!unique(flexRooms.map(x=>x.id))||!unique(flexRooms.map(x=>x.name.toLowerCase()))||
+  if(!unique(flexRooms.map(x=>x.id))||!unique(flexRooms.filter(x=>!x.leftDate).map(x=>x.name.toLowerCase()))||
     !unique(flexEntries.map(x=>x.id))||!unique(flexEntries.map(x=>x.roomId+'/'+x.month))||
     !unique(meterPayments.map(x=>x.meterId+'/'+x.month))||!unique(expenses.map(x=>x.id))||
     !unique(flexWaterPayments.map(x=>x.month))||!unique(depositTransactions.map(x=>x.id))||
@@ -5479,6 +5511,72 @@ function renderAnnualOther(){
 $('annualMainYearSel').addEventListener('change',e=>{const chosen=String(e.target.value); if(!/^\d{4}$/.test(chosen))return; annualMainYear=Number(chosen); renderAnnualMain();});
 $('annualOtherYearSel').addEventListener('change',e=>{const chosen=String(e.target.value); if(!/^\d{4}$/.test(chosen))return; annualOtherYear=Number(chosen); renderAnnualOther();});
 
+let qpFlexFilter='active';
+function flexDepositBalance(r){return (r.deposits||[]).reduce((sum,x)=>sum+(x.type==='receive'?x.amount:-x.amount),0);}
+function flexDepositValid(rows){
+  let balance=0;
+  for(const x of [...rows].sort((a,b)=>a.date.localeCompare(b.date))){
+    balance+=x.type==='receive'?x.amount:-x.amount;
+    if(!Number.isSafeInteger(balance)||balance<0)return false;
+  }
+  return true;
+}
+function flexDepositLabel(type){return {receive:'Nhận cọc',refund:'Hoàn cọc',deduct:'Khấu trừ cọc'}[type]||type;}
+function flexCanCreate(r,month=selectedMonth){return !r.leftDate||month<=r.leftDate.slice(0,7);}
+function flexHasHistory(r){return !!r.leftDate||!!r.deposits?.length||state.flexEntries.some(x=>x.roomId===r.id);}
+function qpFlexHistory(rid){
+  const r=state.flexRooms.find(x=>x.id===rid);if(!r)return;
+  const rows=state.flexEntries.filter(x=>x.roomId===rid).sort((a,b)=>b.month.localeCompare(a.month));
+  const received=rows.filter(x=>x.paid).reduce((n,x)=>n+flexTotal(x),0),due=rows.filter(x=>!x.paid).reduce((n,x)=>n+flexTotal(x),0);
+  $('qpFlexHistoryTitle').textContent='Lịch sử – '+r.name;
+  $('qpFlexHistoryBody').innerHTML=`<div class="note">${safe(r.tenant||'Chưa nhập người thuê')} ${safe(r.phone||'')}<br>${r.leftDate?'Đã rời đi: '+dateText(r.leftDate)+' · '+safe(r.leftNote||''):'Đang thuê'}<br>Đã nhận: <b>${money(received)}</b> · Chưa nhận: <b>${money(due)}</b><br>Cọc còn giữ: <b>${money(flexDepositBalance(r))}</b></div>
+  <div class="detail">${(r.vehicles||[]).map(v=>safe(v.type)+' — '+safe(v.plate)).join(' · ')}</div>
+  <h3>Phiếu thu các tháng</h3>${rows.map(x=>`<div class="item"><b>Tháng ${monthText(x.month)} · ${money(flexTotal(x))}</b><div class="detail">${x.items.map(i=>safe(i.name)+': '+money(i.amount)).join(' · ')}</div><div class="detail">${x.paid?'Đã nhận '+(x.paidDate?dateText(x.paidDate):''):'Chưa nhận'}</div>${!x.paid?`<button class="btn" data-action="flex-history-paid" data-id="${safe(x.id)}">✓ Đã nhận</button>`:''}</div>`).join('')||empty('Chưa có phiếu thu.')}
+  <h3>Lịch sử tiền cọc</h3>${[...(r.deposits||[])].sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div class="item"><b>${flexDepositLabel(x.type)} · ${money(x.amount)}</b><div class="detail">${dateText(x.date)} · ${safe(x.note||'')}</div></div>`).join('')||empty('Chưa có giao dịch cọc.')}
+  <div class="actions"><button class="btn secondary" data-action="flex-history-export" data-id="${safe(r.id)}">Xuất lịch sử (CSV mở bằng Excel)</button></div>`;
+  if(!$('qpFlexHistoryDialog').open)$('qpFlexHistoryDialog').showModal();
+}
+function qpFlexExport(rid){
+  const r=state.flexRooms.find(x=>x.id===rid);if(!r)return;
+  const rows=[['Hồ sơ',r.leftDate||'',r.name,r.tenant||'', '',r.leftDate?'Đã rời đi':'Đang thuê',r.leftNote||'']];
+  for(const e of state.flexEntries.filter(x=>x.roomId===rid))for(const i of e.items)rows.push(['Phiếu thu',e.month,r.name,i.name,i.amount,e.paid?'Đã nhận':'Chưa nhận',e.paidDate||'']);
+  for(const x of r.deposits||[])rows.push(['Tiền cọc',x.date,r.name,flexDepositLabel(x.type),x.amount,'',x.note]);
+  qpDownloadCsv('QuyPhi_KhoanThuKhac_'+rid.replace(/[^a-zA-Z0-9_-]/g,'')+'.csv',['Sổ','Kỳ / Ngày','Hồ sơ','Nội dung','Số tiền (đ)','Trạng thái','Ghi chú / Ngày nhận'],rows);
+}
+function qpFlexArchive(rid){
+  const r=state.flexRooms.find(x=>x.id===rid);if(!r||r.leftDate)return;
+  $('qpFlexArchiveForm').reset();$('qpFlexArchiveId').value=rid;$('qpFlexLeftDate').value=localToday();
+  $('qpFlexArchiveTitle').textContent='Ngừng thuê – '+r.name;
+  $('qpFlexArchiveInfo').textContent='Cọc còn giữ: '+money(flexDepositBalance(r))+' · Công nợ chưa nhận: '+money(state.flexEntries.filter(x=>x.roomId===rid&&!x.paid).reduce((n,x)=>n+flexTotal(x),0));
+  $('qpFlexArchiveDialog').showModal();
+}
+$('qpFlexArchiveForm').addEventListener('submit',e=>{
+  e.preventDefault();const r=state.flexRooms.find(x=>x.id===$('qpFlexArchiveId').value),date=$('qpFlexLeftDate').value;if(!r||r.leftDate)return;
+  if(!date||!validDate(date)||date<'2000-01-01'||date>localToday()){alert('Ngày rời đi phải hợp lệ và không vượt quá hôm nay.');return;}
+  if(state.flexEntries.some(x=>x.roomId===r.id&&x.month>date.slice(0,7))&&!confirm('Có phiếu thu sau tháng rời đi. Các phiếu này vẫn được giữ nguyên. Tiếp tục?'))return;
+  const old=copy(state);r.leftDate=date;r.leftNote=$('qpFlexLeftNote').value.trim();
+  if(!save()){state=old;return;}$('qpFlexArchiveDialog').close();render();toast('Đã lưu hồ sơ rời đi, giữ nguyên phiếu thu và cọc.');
+});
+function qpFlexRestore(rid){
+  const r=state.flexRooms.find(x=>x.id===rid);if(!r?.leftDate)return;
+  if(state.flexRooms.some(x=>x.id!==rid&&!x.leftDate&&x.name.toLowerCase()===r.name.toLowerCase())){alert('Đã có hồ sơ đang thuê cùng tên. Không thể khôi phục.');return;}
+  if(!confirm('Chỉ khôi phục nếu đã ngừng thuê nhầm. Nếu thực sự thuê lại, hãy tạo hồ sơ mới. Tiếp tục?'))return;
+  const old=copy(state);r.leftDate='';r.leftNote='';if(!save()){state=old;return;}render();toast('Đã khôi phục hồ sơ.');
+}
+function qpFlexDeposit(rid){
+  const r=state.flexRooms.find(x=>x.id===rid);if(!r)return;
+  $('qpFlexDepositForm').reset();$('qpFlexDepositId').value=rid;$('qpFlexDepositDate').value=localToday();
+  $('qpFlexDepositTitle').textContent='Tiền cọc – '+r.name;$('qpFlexDepositInfo').textContent='Cọc còn giữ: '+money(flexDepositBalance(r));
+  $('qpFlexDepositDialog').showModal();
+}
+$('qpFlexDepositForm').addEventListener('submit',e=>{
+  e.preventDefault();const r=state.flexRooms.find(x=>x.id===$('qpFlexDepositId').value);if(!r)return;
+  const type=$('qpFlexDepositType').value,date=$('qpFlexDepositDate').value,amount=nghinToDong($('qpFlexDepositAmount').value),note=$('qpFlexDepositNote').value.trim();
+  if(!['receive','refund','deduct'].includes(type)||!date||!validDate(date)||date<'2000-01-01'||date>localToday()||!Number.isSafeInteger(amount)||amount<=0||type==='deduct'&&!note){alert('Nhập ngày hợp lệ, số tiền dương và ghi chú khi khấu trừ.');return;}
+  const next=[...(r.deposits||[]),{id:id(),type,date,amount,note}];
+  if(!flexDepositValid(next)){alert('Giao dịch làm âm số dư cọc tại một thời điểm. Kiểm tra ngày và số tiền.');return;}
+  const old=copy(state);r.deposits=next;if(!save()){state=old;return;}$('qpFlexDepositDialog').close();render();toast('Đã ghi nhận cọc riêng.');
+});
 function renderFlex(){
   // Khoản nước chỉ có trong tab Khoản thu khác; giữ nguyên cách tính và dữ liệu.
   const water=getFlexWater();
@@ -5492,7 +5590,14 @@ function renderFlex(){
   // Cùng nguyên tắc trình bày như Tổng quan: nếu có cả đã nhận và chưa nhận,
   // chia hai cột; nếu tất cả cùng trạng thái, hiển thị danh sách một cột.
   // Phòng chưa lập phiếu nằm nhóm Chưa nhận, không tự coi là đã nhận tiền.
-  const rooms=[...state.flexRooms].sort((a,b)=>a.name.localeCompare(b.name,'vi',{numeric:true}));
+  const allRooms=[...state.flexRooms].sort((a,b)=>a.name.localeCompare(b.name,'vi',{numeric:true}));
+  const active=allRooms.filter(r=>!r.leftDate),left=allRooms.filter(r=>r.leftDate);
+  const held=rs=>rs.reduce((n,r)=>n+flexDepositBalance(r),0);
+  $('qpFlexDepositSummary').innerHTML=`<h3>💰 Tiền cọc Khoản thu khác</h3><div class="price">${money(held(allRooms))}</div><div class="detail">Đang thuê: ${money(held(active))} · Đã rời đi còn giữ: ${money(held(left))} · Không cộng vào doanh thu</div>`;
+  const counts={active:active.length,left:left.length,all:allRooms.length},labels={active:'Đang thuê',left:'Đã rời đi',all:'Tất cả'};
+  $('qpFlexFilters').querySelectorAll('[data-action="flex-filter"]').forEach(b=>{const k=b.dataset.id;b.textContent=labels[k]+' ('+counts[k]+')';b.classList.toggle('active',k===qpFlexFilter);b.setAttribute('aria-pressed',String(k===qpFlexFilter));});
+  const rooms=qpFlexFilter==='left'?[]:active;
+  const archiveRooms=qpFlexFilter==='active'?[]:left;
   const roomCard=r=>{
     const e=getFlexEntry(r.id),sum=e?flexTotal(e):0;
     const paid=!!e?.paid;
@@ -5507,7 +5612,10 @@ function renderFlex(){
       <div class="actions"><button class="btn" data-action="flex-entry" data-id="${safe(r.id)}">${e?'Sửa tiền tháng':'Nhập tiền tháng'}</button>
       ${e?`<button class="btn ${paid?'flex-received-btn':'flex-pending-btn'}" data-action="flex-paid" data-id="${safe(e.id)}">${paid?'↩ Chưa nhận':'✓ Đã nhận'}</button><button class="btn danger" data-action="flex-delete-entry" data-id="${safe(e.id)}">Xóa phiếu</button>`:''}
       <button class="btn secondary" data-action="flex-edit-room" data-id="${safe(r.id)}">Sửa thông tin</button>
-      <button class="btn danger" data-action="flex-delete-room" data-id="${safe(r.id)}">Xóa phòng</button></div></article>`;
+      <button class="btn secondary" data-action="flex-history" data-id="${safe(r.id)}">Lịch sử</button>
+      <button class="btn secondary" data-action="flex-deposit" data-id="${safe(r.id)}">Tiền cọc</button>
+      <button class="btn soft" data-action="flex-archive" data-id="${safe(r.id)}">Ngừng thuê</button>
+      ${!flexHasHistory(r)?`<button class="btn danger" data-action="flex-delete-room" data-id="${safe(r.id)}">Xóa phòng</button>`:''}</div><div class="detail">Cọc còn giữ: <b>${money(flexDepositBalance(r))}</b></div></article>`;
   };
   const paidRooms=rooms.filter(r=>!!getFlexEntry(r.id)?.paid)
     .sort((a,b)=>{
@@ -5522,7 +5630,7 @@ function renderFlex(){
   },0);
   let list='';
   if(!rooms.length){
-    list=empty('Chưa có phòng khoản thu khác. Nhấn "+ Thêm phòng khoản thu khác" để bắt đầu.');
+    list=qpFlexFilter==='left'?'':empty('Không có hồ sơ đang thuê.');
   }else if(!paidRooms.length||!unpaidRooms.length){
     list=rooms.map(roomCard).join('');
   }else{
@@ -5539,6 +5647,10 @@ function renderFlex(){
       </section>
     </div>`;
   }
+  if(qpFlexFilter!=='active')list+=archiveRooms.length?`<h3>Hồ sơ đã rời đi</h3>${archiveRooms.map(r=>{
+    const entries=state.flexEntries.filter(x=>x.roomId===r.id),received=entries.filter(x=>x.paid).reduce((n,x)=>n+flexTotal(x),0),due=entries.filter(x=>!x.paid).reduce((n,x)=>n+flexTotal(x),0),e=getFlexEntry(r.id);
+    return `<article class="item"><div class="item-head"><div><div class="item-title">${safe(r.name)}</div><div class="detail">${safe(r.tenant||'')} · Rời đi ${dateText(r.leftDate)} · ${safe(r.leftNote||'')}</div></div><span class="badge">Đã rời đi</span></div><div class="detail">Đã nhận: ${money(received)} · Chưa nhận: ${money(due)}</div><div class="price">Cọc còn giữ: ${money(flexDepositBalance(r))}</div>${e?`<div class="detail">Tháng ${monthText(selectedMonth)}: ${money(flexTotal(e))} · ${e.paid?'Đã nhận':'Chưa nhận'}</div>`:''}<div class="actions"><button class="btn secondary" data-action="flex-history" data-id="${safe(r.id)}">Xem lịch sử / thông tin</button><button class="btn secondary" data-action="flex-deposit" data-id="${safe(r.id)}">Tiền cọc</button>${!e&&flexCanCreate(r)?`<button class="btn secondary" data-action="flex-entry" data-id="${safe(r.id)}">Nhập phiếu kỳ cũ</button>`:''}<button class="btn secondary" data-action="flex-restore" data-id="${safe(r.id)}">Khôi phục</button></div></article>`;
+  }).join('')}`:empty('Chưa có hồ sơ đã rời đi.');
   $('flexRoomList').innerHTML=list;
 }
 function addFlexVehicleRow(vehicle={}){
@@ -5588,7 +5700,7 @@ function openFlexRoom(roomId){
 $('addFlexRoom').addEventListener('click',()=>openFlexRoom());
 $('flexRoomForm').addEventListener('submit',e=>{
   e.preventDefault();const rid=$('flexRoomId').value,name=$('flexRoomName').value.trim();
-  if(!name||state.flexRooms.some(r=>r.id!==rid&&r.name.toLowerCase()===name.toLowerCase())){alert('Tên phòng khoản thu khác bị trùng hoặc để trống.');return;}
+  if(!name||state.flexRooms.some(r=>r.id!==rid&&!r.leftDate&&r.name.toLowerCase()===name.toLowerCase())){alert('Tên phòng khoản thu khác bị trùng hoặc để trống.');return;}
   const vehicles=flexVehiclesFromForm();
   if(vehicles.some(v=>!v.type||!v.plate)){alert('Hãy nhập đủ loại xe và biển số (hoặc mã nhận diện) cho từng phương tiện.');return;}
   const current=state.flexRooms.find(x=>x.id===rid);
@@ -5598,7 +5710,7 @@ $('flexRoomForm').addEventListener('submit',e=>{
 });
 function deleteFlexRoom(rid){
   const r=state.flexRooms.find(x=>x.id===rid);if(!r)return;
-  if(state.flexEntries.some(x=>x.roomId===rid)){alert('Phòng này đã có phiếu thu các tháng. Hãy xóa các phiếu trước nếu thực sự muốn xóa phòng, để tránh mất lịch sử.');return;}
+  if(flexHasHistory(r)){alert('Hồ sơ đã có lịch sử hoặc tiền cọc. Hãy dùng Ngừng thuê thay vì xóa.');return;}
   if(!confirm(`Xóa phòng khoản thu khác "${r.name}"?`))return;
   const old=copy(state);state.flexRooms=state.flexRooms.filter(x=>x.id!==rid);
   if(!save()){state=old;return;}render();toast('Đã xóa phòng khoản thu khác.');
@@ -5621,13 +5733,14 @@ function updateFlexEntryTotal(){
 }
 function openFlexEntry(rid){
   const r=state.flexRooms.find(x=>x.id===rid);if(!r)return;
-  const e=getFlexEntry(rid);$('flexEntryRoomId').value=rid;
+  const e=getFlexEntry(rid);if(!e&&!flexCanCreate(r)){alert('Không lập phiếu mới sau tháng rời đi.');return;}$('flexEntryRoomId').value=rid;
   $('flexEntryTitle').textContent=`Khoản thu khác – ${r.name} – ${monthText(selectedMonth)}`;
   $('flexItemRows').innerHTML='';(e?.items||[{name:'Tiền phòng',amount:''}]).forEach(addFlexLine);
   $('flexEntryPaid').checked=!!e?.paid;$('flexEntryPaidDate').value=e?.paidDate||(!e?.paid?localToday():'');updateFlexEntryTotal();$('flexEntryDialog').showModal();
 }
 $('flexEntryForm').addEventListener('submit',e=>{
   e.preventDefault();const rid=$('flexEntryRoomId').value,existing=getFlexEntry(rid),items=formFlexItems();
+  const room=state.flexRooms.find(x=>x.id===rid);if(!room||!existing&&!flexCanCreate(room)){alert('Không lập phiếu mới sau tháng rời đi.');return;}
   if(!items.length||items.some(x=>!x.name||!Number.isSafeInteger(x.amount)||x.amount<0)){alert('Vui lòng nhập đủ tên và số tiền nguyên không âm cho mỗi khoản thu.');return;}
   const paid=$('flexEntryPaid').checked,date=$('flexEntryPaidDate').value;
   if(paid&&!date&&!existing?.paid){alert('Vui lòng nhập ngày thực nhận.');return;}
@@ -6001,6 +6114,13 @@ document.addEventListener('click',e=>{
   if(action==='delete-bill')deleteBill(key);
   if(action==='save-fee')updateFee(key);
   if(action==='delete-fee')deleteFee(key);
+  if(action==='flex-filter'){if(['active','left','all'].includes(key)){qpFlexFilter=key;renderFlex();}return;}
+  if(action==='flex-archive')qpFlexArchive(key);
+  if(action==='flex-restore')qpFlexRestore(key);
+  if(action==='flex-deposit')qpFlexDeposit(key);
+  if(action==='flex-history')qpFlexHistory(key);
+  if(action==='flex-history-export')qpFlexExport(key);
+  if(action==='flex-history-paid'){const row=state.flexEntries.find(x=>x.id===key);if(row&&!row.paid){toggleFlexPaid(key);qpFlexHistory(row.roomId);}}
   if(action==='flex-edit-room')openFlexRoom(key);
   if(action==='flex-delete-room')deleteFlexRoom(key);
   if(action==='flex-entry')openFlexEntry(key);
