@@ -1751,22 +1751,53 @@ body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.
 #flex .qp-flex-deposit-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:10px 0}
 #flex .qp-flex-deposit-kpis .finance-kpi{padding:11px 13px;min-width:0}
 #flex .qp-flex-deposit-kpis strong{font-size:clamp(15px,2vw,22px);overflow-wrap:anywhere}
-#flex .qp-flex-deposit-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,.6fr) auto;align-items:center;gap:10px;padding:12px 14px}
-#flex .qp-flex-deposit-person{min-width:0;overflow-wrap:anywhere}
-#flex .qp-flex-deposit-amount{display:grid;gap:3px;text-align:right;color:#105548}
-#flex .qp-flex-deposit-row .actions{margin:0;justify-content:flex-end;gap:6px}
-#flex .qp-flex-deposit-row .btn{min-height:36px;padding:7px 10px;font-size:12px}
-@media(max-width:700px){#flex .qp-flex-deposit-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#flex .qp-flex-deposit-kpis .finance-kpi:first-child{grid-column:1/-1}#flex .qp-flex-deposit-row{grid-template-columns:minmax(0,1fr) auto}#flex .qp-flex-deposit-row .actions{grid-column:1/-1;justify-content:flex-start}#flex > .qp-flex-subnav .deposit-switch-btn{flex:1 1 0;min-width:0}body.qp-mobile-nav-stuck #flex > .qp-flex-subnav{top:calc(var(--qp-mobile-header-height,0px) + var(--qp-mobile-nav-height,54px) + 6px)!important}}
-#flex .qp-customer-tools{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:10px 0}
-#flex .qp-customer-tools input{flex:1 1 240px;min-width:0;border:1px solid #b9cbc5;border-radius:9px;padding:11px;background:#fff;color:#19332f}
-#flex .qp-customer-row{padding:13px 15px;overflow-wrap:anywhere}
-#flex .qp-customer-row .actions{gap:6px;margin-top:10px}
-#flex .qp-customer-row .btn{min-height:36px;padding:7px 10px;font-size:12px}
-#flex .qp-customer-row .detail{margin-top:5px}
-#flex .qp-customer-vehicles{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:5px}
-#flex .qp-customer-vehicles .detail{margin-top:0;min-width:0;overflow-wrap:anywhere}
+#flex .qp-flex-deposit-table-panel{padding:16px 17px;margin:0;min-width:0;background:rgba(255,255,255,.9)!important}
+#flex .qp-flex-deposit-table-panel h3{margin:0 0 10px;color:#104d40}
+#flex .qp-flex-deposit-scroll{overflow-x:auto;max-width:100%;border-radius:8px}
+#flex .qp-flex-deposit-table{width:100%;border-collapse:separate;border-spacing:0;min-width:610px;table-layout:fixed;font-size:14px}
+#flex .qp-flex-deposit-table th{background:#edf6f3;color:#527167;font-size:13px;font-weight:750;text-align:left;padding:11px 9px}
+#flex .qp-flex-deposit-table th:first-child{border-radius:8px 0 0 8px;width:24%}
+#flex .qp-flex-deposit-table th:nth-child(2){width:30%}
+#flex .qp-flex-deposit-table th:nth-child(3){width:20%;text-align:right}
+#flex .qp-flex-deposit-table th:last-child{border-radius:0 8px 8px 0;width:26%;text-align:right}
+#flex .qp-flex-deposit-table td{padding:9px;border-bottom:1px solid #e4eee9;vertical-align:middle;overflow-wrap:anywhere}
+#flex .qp-flex-deposit-table tbody tr:last-child td{border-bottom:0}
+#flex .qp-flex-deposit-table tbody tr:hover{background:rgba(232,245,239,.5)}
+#flex .qp-flex-deposit-table .qp-flex-deposit-name{font-weight:800;color:#173e34}
+#flex .qp-flex-deposit-table .qp-flex-deposit-status{font-size:12px;color:#657a73;margin-top:3px}
+#flex .qp-flex-deposit-table .qp-flex-deposit-money{text-align:right;font-size:15px;font-weight:800;color:#17665a;white-space:nowrap}
+#flex .qp-flex-deposit-table .qp-flex-deposit-money.zero{color:#657a73}
+#flex .qp-flex-deposit-table .actions{margin:0;justify-content:flex-end;gap:5px;flex-wrap:wrap}
+#flex .qp-flex-deposit-table .btn{min-height:32px;padding:5px 8px;font-size:12px;white-space:nowrap}
+#flex .qp-flex-deposit-table .qp-flex-deposit-empty{text-align:center;color:#657a73;padding:20px 8px}
+@media(max-width:700px){#flex .qp-flex-deposit-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#flex .qp-flex-deposit-kpis .finance-kpi:first-child{grid-column:1/-1}#flex .qp-flex-deposit-table-panel{padding:12px 10px}#flex .qp-flex-deposit-table{font-size:13px}#flex > .qp-flex-subnav .deposit-switch-btn{flex:1 1 0;min-width:0}body.qp-mobile-nav-stuck #flex > .qp-flex-subnav{top:calc(var(--qp-mobile-header-height,0px) + var(--qp-mobile-nav-height,54px) + 6px)!important}}
+#flex .qp-flex-customer-note{margin:10px 0 16px;padding:14px 16px;background:rgba(242,249,246,.92);border-left:4px solid #1a7f67;border-radius:12px;color:#23483f;line-height:1.55}
+#flex .qp-customer-tools{display:grid;grid-template-columns:minmax(0,1fr) 190px auto;gap:12px;align-items:end;margin:14px 0 16px}
+#flex .qp-customer-tools .field{margin:0}
+#flex .qp-customer-tools input,#flex .qp-customer-tools select{width:100%;border:1px solid #b9cbc5;border-radius:10px;padding:11px;background:rgba(255,255,255,.93);color:#19332f}
+#flex .qp-customer-tools .btn{align-self:end;min-height:42px}
+#flex .qp-flex-customer-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 18px}
+#flex .qp-flex-customer-stat{background:rgba(255,255,255,.88);border:1px solid rgba(164,195,184,.72);border-radius:14px;padding:14px 16px}
+#flex .qp-flex-customer-stat span{display:block;color:#5d756e;font-size:13px;font-weight:650}
+#flex .qp-flex-customer-stat strong{display:block;color:#0d5848;font-size:20px;font-weight:850;margin-top:6px}
+#flex #qpFlexCustomerCount{margin:-4px 0 14px;color:#567068;font-size:13px;font-weight:650}
+#flex .qp-flex-customer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+#flex .qp-flex-customer-grid>.empty{grid-column:1/-1}
+#flex .qp-customer-row{padding:16px 17px;overflow-wrap:anywhere;background:rgba(255,255,255,.88)}
+#flex .qp-customer-row .item-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+#flex .qp-customer-row .item-title{font-size:17px;color:#104d40;font-weight:850}
+#flex .qp-customer-row .qp-customer-sub{margin-top:4px;color:#48655d;font-size:13px;font-weight:700}
+#flex .qp-customer-row .qp-customer-data{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 12px;border-top:1px solid #e4ece8;padding-top:12px}
+#flex .qp-customer-row .qp-customer-data small{display:block;font-size:12px;font-weight:650;color:#5d756e;margin-bottom:4px}
+#flex .qp-customer-row .qp-customer-data strong{display:block;font-size:14px;color:#173e34;font-weight:780;overflow-wrap:anywhere}
+#flex .qp-customer-vehicles{display:flex;align-items:center;flex-wrap:wrap;gap:7px 10px;margin-top:12px}
+#flex .qp-customer-vehicles .detail{margin:0;min-width:0;overflow-wrap:anywhere}
 #flex .qp-customer-vehicles .btn{min-height:30px;padding:5px 10px;white-space:nowrap}
-@media(max-width:700px){#flex > .qp-flex-subnav .deposit-switch-btn{font-size:12px;padding:8px 5px;white-space:normal}#flex .qp-customer-tools input{flex-basis:100%}}
+#flex .qp-customer-row .actions{gap:7px;margin-top:14px}
+#flex .qp-customer-row .btn{min-height:36px;padding:7px 10px;font-size:12px}
+@media(max-width:920px){#flex .qp-flex-customer-grid{grid-template-columns:1fr}}
+@media(max-width:760px){#flex > .qp-flex-subnav .deposit-switch-btn{font-size:12px;padding:8px 5px;white-space:normal}#flex .qp-customer-tools{grid-template-columns:1fr}#flex .qp-flex-customer-stats{grid-template-columns:1fr 1fr}#flex .qp-customer-tools .btn{width:100%}}
+@media(max-width:480px){#flex .qp-flex-customer-stats{grid-template-columns:1fr}#flex .qp-customer-row .qp-customer-data{grid-template-columns:1fr}}
 @media print{#flex > .qp-flex-subnav{position:static;box-shadow:none}}
 
 </style>
@@ -2050,19 +2081,24 @@ body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.
         <button type="button" class="deposit-switch-btn" data-action="flex-deposit-filter" data-id="active" aria-pressed="false">Đang thuê</button>
         <button type="button" class="deposit-switch-btn" data-action="flex-deposit-filter" data-id="left" aria-pressed="false">Đã rời đi</button>
       </nav>
-      <div id="qpFlexDepositList" class="stack"></div>
+      <div id="qpFlexDepositList" class="panel qp-flex-deposit-table-panel"></div>
     </div>
     <div id="qpFlexCustomerPanel" hidden>
-      <div class="section-head"><h2>Thông tin khách – Khoản thu khác</h2><button class="btn" type="button" id="addFlexRoom">+ Thêm khách / phòng</button></div>
-      <p class="soft-muted">Quản lý hồ sơ, phương tiện và lịch sử thuê độc lập với tháng đang chọn. Không ảnh hưởng phòng trọ chính.</p>
+      <div class="section-head"><h2>Thông tin khách thuê</h2><button class="btn" type="button" id="addFlexRoom">+ Thêm khách / phòng</button></div>
+      <div class="qp-flex-customer-note">Danh sách tổng hợp <b>hồ sơ khách / phòng khoản thu khác</b> đã lưu. Khách chuyển đi vẫn còn trong lịch sử; bạn có thể quản lý phương tiện, xem lịch sử và cập nhật thông tin mà không ảnh hưởng phòng trọ chính.</div>
       <nav class="deposit-switch" id="qpFlexCustomerFilters" aria-label="Lọc hồ sơ khách">
         <button type="button" class="deposit-switch-btn active" data-action="flex-customer-filter" data-id="active" aria-pressed="true">Đang thuê</button>
         <button type="button" class="deposit-switch-btn" data-action="flex-customer-filter" data-id="left" aria-pressed="false">Đã rời đi</button>
         <button type="button" class="deposit-switch-btn" data-action="flex-customer-filter" data-id="all" aria-pressed="false">Tất cả</button>
       </nav>
-      <div class="qp-customer-tools"><input id="qpFlexCustomerSearch" type="search" placeholder="Tìm tên, số phòng, điện thoại, biển số xe…" aria-label="Tìm khách"><button type="button" class="btn secondary" id="qpFlexCustomerClear">Xóa tìm kiếm</button></div>
+      <div class="qp-customer-tools">
+        <div class="field"><label for="qpFlexCustomerSearch">Tìm khách / phòng / điện thoại</label><input id="qpFlexCustomerSearch" type="search" placeholder="Nhập tên khách, số phòng, điện thoại hoặc biển số xe" aria-label="Tìm khách"></div>
+        <div class="field"><label for="qpFlexCustomerStatus">Trạng thái</label><select id="qpFlexCustomerStatus" aria-label="Lọc trạng thái khách khoản thu khác"><option value="active">Đang thuê</option><option value="left">Đã rời đi</option><option value="all">Tất cả</option></select></div>
+        <button type="button" class="btn secondary" id="qpFlexCustomerClear">Xóa tìm kiếm</button>
+      </div>
+      <div id="qpFlexCustomerStats" class="qp-flex-customer-stats"></div>
       <div class="detail" id="qpFlexCustomerCount" aria-live="polite"></div>
-      <div id="qpFlexCustomerList" class="stack"></div>
+      <div id="qpFlexCustomerList" class="qp-flex-customer-grid"></div>
     </div>
   </section>
   <section id="finance" class="view">
@@ -5614,20 +5650,30 @@ $('qpFlexLedgerTab').addEventListener('click',()=>{setFlexView('ledger');qpScrol
 $('qpFlexDepositTab').addEventListener('click',()=>{setFlexView('deposit');qpScrollTopAfterNavigation();});
 $('qpFlexCustomerTab').addEventListener('click',()=>{setFlexView('customer');qpScrollTopAfterNavigation();});
 $('qpFlexCustomerSearch').addEventListener('input',()=>renderFlexCustomers());
+$('qpFlexCustomerStatus').addEventListener('change',()=>{qpFlexCustomerFilter=$('qpFlexCustomerStatus').value;renderFlexCustomers();});
 $('qpFlexCustomerClear').addEventListener('click',()=>{$('qpFlexCustomerSearch').value='';renderFlexCustomers();});
 function renderFlexCustomers(){
   const all=[...state.flexRooms].sort((a,b)=>a.name.localeCompare(b.name,'vi',{numeric:true}));
   const groups={all,active:all.filter(r=>!r.leftDate),left:all.filter(r=>r.leftDate)};
   const labels={all:'Tất cả',active:'Đang thuê',left:'Đã rời đi'};
+  if(!['active','left','all'].includes(qpFlexCustomerFilter))qpFlexCustomerFilter='active';
+  $('qpFlexCustomerStatus').value=qpFlexCustomerFilter;
   $('qpFlexCustomerFilters').querySelectorAll('[data-action="flex-customer-filter"]').forEach(b=>{const k=b.dataset.id;b.textContent=labels[k]+' ('+groups[k].length+')';b.classList.toggle('active',k===qpFlexCustomerFilter);b.setAttribute('aria-pressed',String(k===qpFlexCustomerFilter));});
-  const fold=x=>String(x??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+  const fold=x=>String(x??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d');
   const query=fold($('qpFlexCustomerSearch').value.trim());
-  const rows=groups[qpFlexCustomerFilter].filter(r=>!query||fold([r.name,r.tenant,r.phone,r.identityNo,r.address,...(r.vehicles||[]).map(v=>v.plate)].join(' ')).includes(query));
+  const rows=groups[qpFlexCustomerFilter].filter(r=>!query||fold([r.name,r.tenant,r.phone,r.identityNo,r.address,r.customerNote,...(r.vehicles||[]).map(v=>v.plate)].join(' ')).includes(query));
+  $('qpFlexCustomerStats').innerHTML=[['Khách đang thuê',groups.active.length],['Đã rời đi',groups.left.length],['Kết quả tìm kiếm',rows.length]].map(([label,count])=>`<div class="qp-flex-customer-stat"><span>${label}</span><strong>${count}</strong></div>`).join('');
   $('qpFlexCustomerCount').textContent='Hiển thị '+rows.length+' / '+groups[qpFlexCustomerFilter].length+' hồ sơ';
   $('qpFlexCustomerList').innerHTML=rows.map(r=>`<article class="item qp-customer-row">
-    <div class="item-head"><div class="item-title">${safe(r.name)}</div><span class="badge ${r.leftDate?'':'paid'}">${r.leftDate?'Đã rời đi':'Đang thuê'}</span></div>
-    <div class="detail">Người thuê: ${safe(r.tenant||'Chưa nhập')} · Điện thoại: ${safe(r.phone||'Chưa nhập')}</div>
-    <div class="detail">Bắt đầu: ${r.startDate?dateText(r.startDate):'Chưa ghi'}${r.leftDate?' · Rời đi: '+dateText(r.leftDate):''}</div>
+    <div class="item-head"><div><div class="item-title">${safe(r.name)}</div><div class="qp-customer-sub">${safe(r.tenant||'Chưa nhập người thuê')}</div></div><span class="badge ${r.leftDate?'':'paid'}">${r.leftDate?'Đã rời đi':'Đang thuê'}</span></div>
+    <div class="qp-customer-data">
+      <div><small>Số điện thoại</small><strong>${safe(r.phone||'Chưa cập nhật')}</strong></div>
+      <div><small>CCCD / CMND</small><strong>${safe(r.identityNo||'Chưa cập nhật')}</strong></div>
+      <div><small>Ngày bắt đầu</small><strong>${r.startDate?dateText(r.startDate):'Chưa ghi'}</strong></div>
+      <div><small>Ngày rời đi</small><strong>${r.leftDate?dateText(r.leftDate):'Đang ở'}</strong></div>
+      <div><small>Địa chỉ / quê quán</small><strong>${safe(r.address||'Chưa cập nhật')}</strong></div>
+      <div><small>Cọc còn giữ</small><strong>${money(flexDepositBalance(r))}</strong></div>
+    </div>
     <div class="qp-customer-vehicles"><span class="detail">🛵 ${r.vehicles?.length||0} xe${r.vehicles?.length?' · '+r.vehicles.map(v=>safe(v.type)+' — '+safe(v.plate)).join(' · '):''}</span>${!r.leftDate&&window.qpCurrentRole!=='viewer'?`<button type="button" class="btn secondary" data-action="flex-add-vehicle" data-id="${safe(r.id)}">＋ Thêm phương tiện</button>`:''}</div>
     <div class="actions"><button type="button" class="btn secondary" data-action="flex-customer-info" data-id="${safe(r.id)}">Xem thông tin</button><button type="button" class="btn secondary" data-action="flex-history" data-id="${safe(r.id)}">Lịch sử</button>
     ${r.leftDate?`<button type="button" class="btn secondary" data-action="flex-restore" data-id="${safe(r.id)}">Khôi phục</button>`:`<button type="button" class="btn" data-action="flex-edit-room" data-id="${safe(r.id)}">Sửa thông tin</button><button type="button" class="btn soft" data-action="flex-transfer" data-id="${safe(r.id)}">Chuyển người mới</button><button type="button" class="btn soft" data-action="flex-archive" data-id="${safe(r.id)}">Ngừng thuê</button>${!flexHasHistory(r)?`<button type="button" class="btn danger" data-action="flex-delete-room" data-id="${safe(r.id)}">Xóa hồ sơ</button>`:''}`}</div>
@@ -5646,11 +5692,17 @@ function renderFlexDepositList(allRooms,active,left){
   const groups={all:allRooms,active,left},labels={all:'Tất cả',active:'Đang thuê',left:'Đã rời đi'};
   $('qpFlexDepositFilters').querySelectorAll('[data-action="flex-deposit-filter"]').forEach(b=>{const k=b.dataset.id;b.textContent=labels[k]+' ('+groups[k].length+')';b.classList.toggle('active',k===qpFlexDepositFilter);b.setAttribute('aria-pressed',String(k===qpFlexDepositFilter));});
   const rows=[...groups[qpFlexDepositFilter]].sort((a,b)=>Number(!!a.leftDate)-Number(!!b.leftDate)||a.name.localeCompare(b.name,'vi',{numeric:true}));
-  $('qpFlexDepositList').innerHTML=rows.map(r=>`<article class="item qp-flex-deposit-row">
-    <div class="qp-flex-deposit-person"><div class="item-title">${safe(r.name)}</div><div class="detail">${r.tenant?safe(r.tenant)+' · ':''}${r.leftDate?'Đã rời đi '+dateText(r.leftDate):'Đang thuê'}</div></div>
-    <div class="qp-flex-deposit-amount"><span class="detail">Cọc còn giữ</span><strong>${money(flexDepositBalance(r))}</strong></div>
-    <div class="actions"><button type="button" class="btn" data-action="flex-deposit" data-id="${safe(r.id)}">Giao dịch cọc</button><button type="button" class="btn secondary" data-action="flex-history" data-id="${safe(r.id)}">Lịch sử</button></div>
-  </article>`).join('')||empty('Không có hồ sơ trong nhóm này.');
+  $('qpFlexDepositList').innerHTML=`<h3>Danh sách cọc từng khách / phòng</h3>
+    <div class="qp-flex-deposit-scroll" role="region" aria-label="Danh sách tiền cọc" tabindex="0"><table class="qp-flex-deposit-table">
+    <thead><tr><th scope="col">Tên / số phòng</th><th scope="col">Người thuê / trạng thái</th><th scope="col">Tiền cọc đang giữ</th><th scope="col">Thao tác</th></tr></thead>
+    <tbody>${rows.map(r=>{
+      const balance=flexDepositBalance(r);
+      const status=r.leftDate?'Đã rời đi '+dateText(r.leftDate):'Đang thuê';
+      return `<tr><td class="qp-flex-deposit-name">${safe(r.name)}</td>
+        <td>${r.tenant?safe(r.tenant):'<span class="muted">Chưa nhập người thuê</span>'}<div class="qp-flex-deposit-status">${safe(status)}</div></td>
+        <td class="qp-flex-deposit-money ${balance===0?'zero':''}">${money(balance)}</td>
+        <td><div class="actions"><button type="button" class="btn" data-action="flex-deposit" data-id="${safe(r.id)}">Giao dịch cọc</button><button type="button" class="btn secondary" data-action="flex-history" data-id="${safe(r.id)}">Lịch sử</button></div></td></tr>`;
+    }).join('')||'<tr><td colspan="4" class="qp-flex-deposit-empty">Không có hồ sơ trong nhóm này.</td></tr>'}</tbody></table></div>`;
 }
 function flexDepositBalance(r){return (r.deposits||[]).reduce((sum,x)=>sum+(x.type==='receive'?x.amount:-x.amount),0);}
 function flexDepositValid(rows){
