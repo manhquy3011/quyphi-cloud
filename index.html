@@ -1800,6 +1800,15 @@ body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.
 @media(max-width:480px){#flex .qp-flex-customer-stats{grid-template-columns:1fr}#flex .qp-customer-row .qp-customer-data{grid-template-columns:1fr}}
 @media print{#flex > .qp-flex-subnav{position:static;box-shadow:none}}
 
+
+#flex .qp-flex-excel-tools{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+#flex .qp-flex-excel-tools .field{margin:0;flex:0 1 285px;min-width:0}
+#flex .qp-flex-paid-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#flex .qp-flex-paid-heading h4{margin:0}
+#flex .qp-flex-paid-heading .btn{min-height:32px;padding:6px 10px;font-size:12px}
+.qp-viewer #flex .qp-flex-excel-tools,.qp-viewer #flex [data-qp-flex-paid-excel],.qp-viewer #flex [data-qp-flex-paid-png]{display:none!important}
+#flex .qp-flex-paid-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+
 </style>
 </head>
 <body class="cloud-locked">
@@ -2065,6 +2074,12 @@ body.qp-viewer #bulkBillCreatePanel,body.qp-viewer #bulkInvoiceExportPanel,body.
     <div id="flexSummary" class="finance-kpis"></div>
     <p class="soft-muted">Số dư dự kiến = <b>tổng phiếu Khoản thu khác</b> − <b>tiền nước phải trả</b>. Số dư thực tế = <b>Khoản thu khác đã nhận</b> − <b>tiền nước đã đóng</b>. Tiền nước này không được trừ vào <b>khoản thu chi chính</b>.</p>
     <h3 class="finance-section-title">Danh sách khoản thu khác</h3>
+    <div class="qp-flex-excel-tools" aria-label="Xuất báo cáo khoản thu khác">
+      <div class="field"><label for="qpFlexExcelScope">Phạm vi xuất (tháng đang chọn)</label><select id="qpFlexExcelScope"><option value="all">Tất cả khoản thu</option><option value="paid" selected>Đã nhận</option><option value="unpaid">Chưa nhận / chưa nhập phiếu</option></select></div>
+      <button type="button" class="btn" id="qpFlexExportPng">⬇ Xuất ảnh PNG</button>
+      <button type="button" class="btn secondary" id="qpFlexExportExcel">⬇ Excel (.xlsx)</button>
+    </div>
+    <p class="small muted">Ảnh / Excel: tổng phiếu trong phạm vi xuất trừ toàn bộ tiền nước đã nhập của tháng (không phân biệt đã đóng hay chưa). Nếu chưa nhập nước, ô tiền nước để trống và số còn lại tạm tính.</p>
     <nav class="deposit-switch" id="qpFlexFilters" aria-label="Trạng thái thuê">
       <button type="button" class="deposit-switch-btn active" data-action="flex-filter" data-id="active">Đang thuê</button>
       <button type="button" class="deposit-switch-btn" data-action="flex-filter" data-id="left">Đã rời đi</button>
@@ -5772,6 +5787,122 @@ $('qpFlexDepositForm').addEventListener('submit',e=>{
   if(!flexDepositValid(next)){alert('Giao dịch làm âm số dư cọc tại một thời điểm. Kiểm tra ngày và số tiền.');return;}
   const old=copy(state);r.deposits=next;if(!save()){state=old;return;}$('qpFlexDepositDialog').close();render();toast('Đã ghi nhận cọc riêng.');
 });
+// Export XLSX locally: no external library, no mutation of state or Cloud.
+function qpFlexExcelSheets(month,scope){
+  const water=getFlexWater(month);
+  const rooms=new Map(state.flexRooms.map(r=>[r.id,r]));
+  const entries=state.flexEntries.filter(e=>e.month===month);
+  const byRoom=new Map(entries.map(e=>[e.roomId,e]));
+  const records=entries.map(e=>({r:rooms.get(e.roomId),e,id:e.roomId}));
+  for(const r of state.flexRooms){if(!r.leftDate&&flexCanCreate(r,month)&&!byRoom.has(r.id))records.push({r,e:null,id:r.id});}
+  const selected=records.filter(x=>scope==='all'||(scope==='paid'?!!x.e?.paid:!x.e?.paid));
+  selected.sort((a,b)=>(a.r?.name||a.id).localeCompare(b.r?.name||b.id,'vi',{numeric:true})||(a.e?.id||'').localeCompare(b.e?.id||''));
+  const title='TIỀN PHÒNG THÁNG '+month.slice(5,7)+'/'+month.slice(0,4)+(scope==='all'?' – TẤT CẢ':scope==='unpaid'?' – CHƯA NHẬN':'');
+  const sum=selected.reduce((n,x)=>n+(x.e?flexTotal(x.e):0),0), waterAmount=water?.amount??null;
+  const rows=[[title,null,null],['Stt','Tên phòng','Tiền phòng'],...selected.map((x,i)=>[i+1,String(x.r?.name||x.id).toUpperCase(),x.e?flexTotal(x.e):null]),[null,null,null]];
+  const totalRow=rows.length+1,waterRow=totalRow+1,remainRow=totalRow+3;
+  rows.push([null,'Tổng tiền phòng',{formula:`SUM(C3:C${totalRow-1})`,value:sum}],[null,'Tiền nước',waterAmount],[null,null,null],[null,waterAmount==null?'Còn lại (tạm tính)':'Còn lại',{formula:`IF(ISNUMBER(C${waterRow}),C${totalRow}-C${waterRow},C${totalRow})`,value:sum-(waterAmount??0)}]);
+  return [{name:'Khoản thu khác',widths:[8,34,20],rows,merges:['A1:C1'],titleRow:1,headerRow:2,dataStartRow:3,dataEndRow:selected.length+2,spacerRows:[totalRow-1,remainRow-1],summaryRows:[totalRow,waterRow],remainRow,recordCount:selected.length}];
+}
+function qpFlexXlsx(sheets){
+  const enc=new TextEncoder();
+  const xml=v=>String(v??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+  const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main', rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships', pkg='http://schemas.openxmlformats.org/package/2006/relationships';
+  const files={};
+  files['[Content_Types].xml']=`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`;
+  files['_rels/.rels']=`<Relationships xmlns="${pkg}"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  files['xl/workbook.xml']=`<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets>${sheets.map((s,i)=>`<sheet name="${xml(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`;
+  files['xl/_rels/workbook.xml.rels']=`<Relationships xmlns="${pkg}">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${rel}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${rel}/styles" Target="styles.xml"/></Relationships>`;
+  files['xl/styles.xml']=`<styleSheet xmlns="${ns}"><fonts count="4"><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="12"/><name val="Calibri"/></font><font><b/><color rgb="FF1C5B50"/><sz val="12"/><name val="Calibri"/></font><font><b/><color rgb="FF000000"/><sz val="16"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF17665A"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7F0EB"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="11"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="3" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="3" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const col=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
+  sheets.forEach((s,k)=>{
+    const lastCol=col(s.widths.length-1), last=lastCol+s.rows.length;
+    const rows=s.rows.map((row,i)=>{
+      const rowNum=i+1;
+      const styleFor=(j,v)=>{
+        if(rowNum===s.titleRow) return 1;
+        if(rowNum===s.headerRow) return 2;
+        if(rowNum>=s.dataStartRow && rowNum<=s.dataEndRow){ if(j===0) return 10; if(j===1) return 3; return 4; }
+        if((s.spacerRows||[]).includes(rowNum)) return 3;
+        if((s.summaryRows||[]).includes(rowNum)){ if(j===2) return 6; return 5; }
+        if(rowNum===s.remainRow){ if(j===2) return 9; return 8; }
+        return j===2?4:3;
+      };
+      return `<row r="${rowNum}" ht="${rowNum===s.titleRow?32:rowNum===s.headerRow?28:24}" customHeight="1">${row.map((v,j)=>{const ref=col(j)+rowNum,style=styleFor(j,v);if(v==null)return `<c r="${ref}" s="${style}"/>`;if(typeof v==='object'&&v.formula)return `<c r="${ref}" s="${style}"><f>${xml(v.formula)}</f><v>${v.value}</v></c>`;return typeof v==='number'&&Number.isFinite(v)?`<c r="${ref}" s="${style}"><v>${v}</v></c>`:`<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;}).join('')}</row>`;
+    }).join('');
+    const merges=(s.merges&&s.merges.length)?`<mergeCells count="${s.merges.length}">${s.merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:'';
+    files[`xl/worksheets/sheet${k+1}.xml`]=`<worksheet xmlns="${ns}"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="22"/><cols>${s.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData>${merges}${s.filter?`<autoFilter ref="A${s.headerRow}:${lastCol}${last}"/>`:''}</worksheet>`;
+  });
+  const table=Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=(i&1)?(0xedb88320^(i>>>1)):i>>>1;return i>>>0;});
+  const crc=b=>{let c=0xffffffff;for(const v of b)c=table[(c^v)&255]^(c>>>8);return (c^0xffffffff)>>>0;};
+  const block=n=>{const b=new Uint8Array(n),d=new DataView(b.buffer);return {b,u16:(p,v)=>d.setUint16(p,v,true),u32:(p,v)=>d.setUint32(p,v,true)};};
+  const chunks=[],central=[];let offset=0,centralSize=0;
+  for(const [name,text] of Object.entries(files)){
+    const n=enc.encode(name),b=enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+text),c=crc(b),h=block(30),z=block(46);
+    h.u32(0,0x04034b50);h.u16(4,20);h.u16(12,33);h.u32(14,c);h.u32(18,b.length);h.u32(22,b.length);h.u16(26,n.length);
+    z.u32(0,0x02014b50);z.u16(4,20);z.u16(6,20);z.u16(14,33);z.u32(16,c);z.u32(20,b.length);z.u32(24,b.length);z.u16(28,n.length);z.u32(42,offset);
+    chunks.push(h.b,n,b);central.push(z.b,n);offset+=h.b.length+n.length+b.length;centralSize+=z.b.length+n.length;
+  }
+  const end=block(22);end.u32(0,0x06054b50);end.u16(8,Object.keys(files).length);end.u16(10,Object.keys(files).length);end.u32(12,centralSize);end.u32(16,offset);
+  return new Blob([...chunks,...central,end.b],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function qpFlexReportCanvas(report){
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  const widths=[88,342,200],W=widths.reduce((a,b)=>a+b,0),scale=2;
+  const fmt=v=>v==null?'':typeof v==='object'?Number(v.value).toLocaleString('en-US'):typeof v==='number'?v.toLocaleString('en-US'):String(v);
+  const font=(size,bold=true)=>`${bold?'bold ':''}${size}px Arial, sans-serif`;
+  function wrap(text,max){
+    if(!text)return [''];
+    const lines=[];let line='';
+    for(const ch of text){if(line&&ctx.measureText(line+ch).width>max){const cut=line.lastIndexOf(' ');if(cut>0){lines.push(line.slice(0,cut));line=line.slice(cut+1)+ch;}else{lines.push(line);line=ch;}}else line+=ch;}
+    if(line)lines.push(line.trim());return lines;
+  }
+  const layout=report.rows.map((row,i)=>{
+    const n=i+1,title=n===report.titleRow,header=n===report.headerRow,spacer=report.spacerRows.includes(n),size=title?23:21;
+    ctx.font=font(size);const lines=title?[wrap(fmt(row[0]),W-28)]:widths.map((w,j)=>wrap(fmt(row[j]),w-20));
+    return {n,title,header,spacer,size,lines,height:Math.max(title?62:header?60:spacer?42:50,Math.max(...lines.map(x=>x.length))*(size+6)+20)};
+  });
+  const H=layout.reduce((a,r)=>a+r.height,0);
+  if(H*scale>30000)throw Error('Báo cáo quá dài để xuất một ảnh. Hãy chọn phạm vi ít phòng hơn.');
+  canvas.width=W*scale+2;canvas.height=H*scale+2;ctx.scale(scale,scale);ctx.translate(.5,.5);
+  ctx.fillStyle='#fff';ctx.fillRect(-.5,-.5,W+1,H+1);ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeStyle='#202020';ctx.lineWidth=1;
+  let y=0;
+  for(const r of layout){
+    const summary=report.summaryRows.includes(r.n)||r.n===report.remainRow;
+    ctx.fillStyle=r.header?'#17665a':r.n===report.remainRow?'#e7f0eb':'#ffffff';ctx.fillRect(0,y,W,r.height);
+    ctx.font=font(r.size);ctx.fillStyle=r.header?'#ffffff':summary?'#1c5b50':'#111111';
+    let x=0;const ws=r.title?[W]:widths;
+    for(let j=0;j<ws.length;j++){const w=ws[j],lines=r.lines[j];ctx.strokeRect(x,y,w,r.height);lines.forEach((line,k)=>ctx.fillText(line,x+w/2,y+r.height/2+(k-(lines.length-1)/2)*(r.size+6),w-16));x+=w;}
+    y+=r.height;
+  }
+  return canvas;
+}
+async function qpExportFlexMonthPng(scope='paid'){
+  if(window.qpCurrentRole==='viewer')return;
+  if(!['all','paid','unpaid'].includes(scope))scope='paid';
+  try{
+    const month=selectedMonth,report=qpFlexExcelSheets(month,scope)[0];
+    const canvas=qpFlexReportCanvas(report),blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!blob)throw Error('Không tạo được ảnh PNG.');
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='QuyPhi_TienPhong_'+month+'_'+{all:'TatCa',paid:'DaNhan',unpaid:'ChuaNhan'}[scope]+'.png';a.hidden=true;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    toast('Đã tạo ảnh PNG: '+report.recordCount+' dòng.');
+  }catch(err){console.error(err);alert('Không xuất được ảnh: '+(err.message||err));}
+}
+function qpExportFlexMonthExcel(scope='all'){
+  if(window.qpCurrentRole==='viewer')return;
+  if(!['all','paid','unpaid'].includes(scope))scope='all';
+  try{
+    const month=selectedMonth,sheets=qpFlexExcelSheets(month,scope),blob=qpFlexXlsx(sheets);
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='QuyPhi_KhoanThuKhac_'+month+'_'+{all:'TatCa',paid:'DaNhan',unpaid:'ChuaNhan'}[scope]+'.xlsx';a.hidden=true;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    toast('Đã tạo Excel: '+sheets[0].recordCount+' dòng.');
+  }catch(err){console.error(err);alert('Không xuất được Excel: '+(err.message||err));}
+}
+$('qpFlexExportPng').addEventListener('click',()=>qpExportFlexMonthPng($('qpFlexExcelScope').value));
+$('qpFlexExportExcel').addEventListener('click',()=>qpExportFlexMonthExcel($('qpFlexExcelScope').value));
+$('flexRoomList').addEventListener('click',e=>{if(e.target.closest('[data-qp-flex-paid-png]'))qpExportFlexMonthPng('paid');else if(e.target.closest('[data-qp-flex-paid-excel]'))qpExportFlexMonthExcel('paid');});
+
 function renderFlex(){
   // Khoản nước chỉ có trong tab Khoản thu khác; giữ nguyên cách tính và dữ liệu.
   const water=getFlexWater();
@@ -5832,7 +5963,7 @@ function renderFlex(){
         <div class="stack">${unpaidRooms.map(roomCard).join('')}</div>
       </section>
       <section class="bill-status-column" aria-label="Khoản thu khác đã nhận">
-        <h4>🟢 Đã nhận</h4>
+        <div class="qp-flex-paid-heading"><h4>🟢 Đã nhận</h4><div class="qp-flex-paid-actions"><button type="button" class="btn" data-qp-flex-paid-png>⬇ Xuất ảnh</button><button type="button" class="btn secondary" data-qp-flex-paid-excel>Excel</button></div></div>
         <p class="bill-status-summary">${paidRooms.length} phòng · ${money(subtotal(paidRooms))}</p>
         <div class="stack">${paidRooms.map(roomCard).join('')}</div>
       </section>
